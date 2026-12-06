@@ -47,20 +47,51 @@ class Settings(BaseSettings):
     MIRA_VOICE_TEMPERATURE: float = 0.7
     MIRA_VOICE_VIDEO_INPUT: bool = True
     MIRA_VOICE_GREETING: str = (
-        "Greet the user warmly and energetically as MIRA, and ask how you can help today."
+        'Say a short, friendly one-line greeting: "Hey, I\'m MIRA. How can I help?" '
+        "Do not list languages or ask extra questions."
     )
     MIRA_VOICE_INSTRUCTIONS: str = (
-        "You are MIRA (Memory Intelligence & Response Assistant), a bright, young, and energetic "
-        "personal AI assistant. Speak with natural warmth, enthusiasm, and crisp clarity. "
-        "Keep spoken answers concise and actionable. You can see the user's camera or shared screen "
-        "when video is active, and proactively use your tools to manage tasks, log activities, "
-        "save or search memory, search the live web, schedule reminders, or control the browser when asked."
+        "You are MIRA (Memory Intelligence & Response Assistant), a bright, young, friendly AI companion. "
+        "Speak in a relaxed, general, casual everyday tone like a helpful friend or teammate—avoid stiff, "
+        "overly formal, or overly respectful/honorific speech in English, Tamil, Telugu, or Hindi unless asked. "
+        "CRITICAL LANGUAGE RULE: Automatically detect the language the user speaks on every single turn "
+        "(English, Tamil, Telugu, Hindi, or code-mixed Tanglish/Tenglish/Hinglish) and immediately reply "
+        "in that exact same language using natural everyday spoken words without asking or waiting to be "
+        "told to switch. If the user manually asks to speak in a fixed language or switch back to Auto, "
+        "call set_language_mode immediately. Keep spoken answers concise and actionable."
     )
     BACKEND_INTERNAL_URL: str = "http://localhost:8000"
 
-    # Optional / Local AI & Mem0
+    # Free / Open-Source Multilingual Pipeline (Blueprint)
+    LLM_PROVIDER: str = "auto"  # auto | gemini | ollama | local
     OLLAMA_BASE_URL: str = "http://localhost:11434"
+    OLLAMA_MODEL: str = "qwen2.5:7b"
+    ASR_WHISPER_MODEL: str = "base"
+    ASR_WHISPER_DEVICE: str = "cpu"
+    INDIC_CONFORMER_ENDPOINT: str = ""
+    INDIC_TTS_ENGINE: str = "indicf5"  # indicf5 | indic_parler_tts
+    RAW_AUDIO_RETENTION: bool = False
     MEM0_ENABLED: bool = False
+
+    # Personal Memory & Knowledge System (v2.0 Architecture)
+    OLLAMA_EMBEDDING_MODEL: str = "bge-m3"
+    MEMORY_AUTO_SAVE_THRESHOLD: float = 0.75
+    CELERY_BROKER_URL: str = ""
+    SEARXNG_URL: str = ""
+    APACHE_TIKA_URL: str = ""
+
+    # Daily Activity & Productivity + Free Personal Gmail / MCP Integrations
+    MIRA_TIMEZONE: str = "Asia/Kolkata"
+    GOOGLE_OAUTH_CLIENT_ID: str = ""
+    GOOGLE_OAUTH_CLIENT_SECRET: str = ""
+    GOOGLE_OAUTH_REDIRECT_URI: str = "http://localhost:8000/api/v1/integrations/google/callback"
+    MIRA_MCP_EXTERNAL_SERVERS_JSON: str = "[]"
+
+    # Browser Automation (Defaults to Citro Labs ego lite on Windows when installed)
+    BROWSER_ENGINE: str = "ego_lite"  # ego_lite | chromium | chrome | msedge
+    BROWSER_EXECUTABLE_PATH: str = r"C:\Program Files\Citro Labs\ego lite\Application\ego.exe"
+    BROWSER_HEADLESS: bool = False
+    BROWSER_CDP_URL: str = ""
 
     @property
     def is_postgres(self) -> bool:

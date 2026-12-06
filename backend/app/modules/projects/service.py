@@ -2,7 +2,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.models.core import Project, ProjectMilestone
+from app.models.core import MemoryRecord, Project, ProjectMilestone, Task
 
 
 async def create_project(
@@ -78,3 +78,76 @@ async def toggle_milestone(
     milestone.status = "completed" if milestone.status != "completed" else "pending"
     await db.commit()
     return await get_project(db, user_id, project.id)
+
+
+async def get_project_state(
+    db: AsyncSession, user_id: str, project_id: str
+) -> dict[str, object] | None:
+    """Build canonical project state projection from milestones, tasks, and decisions (Section 13.3)."""
+    project = await get_project(db, user_id, project_id)
+    if project is None:
+        return None
+
+    tasks = list(
+        (
+            await db.execute(
+                select(Task)
+                .where(Task.user_id == user_id, Task.project_id == project.id)
+                .order_by(Task.created_at.asc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+    decisions = list(
+        (
+            await db.execute(
+                select(MemoryRecord)
+                .where(
+                    MemoryRecord.user_id == user_id,
+                    MemoryRecord.status == "active",
+                    MemoryRecord.memory_type == "decision",
+                )
+                .order_by(MemoryRecord.updated_at.desc())
+                .limit(10)
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+    completed_ms = [m.title for m in project.milestones if m.status == "completed"]
+    pending_ms = [m.title for m in project.milestones if m.status != "completed"]
+    pending_tasks = [
+        {"id": t.id, "title": t.title, "status": t.status, "priority": t.priority}
+        for t in tasks
+        if t.status in {"proposed", "pending", "open", "in_progress"}
+    ]
+    blocked_tasks = [
+        {"id": t.id, "title": t.title, "priority": t.priority}
+        for t in tasks
+        if t.status == "blocked"
+    ]
+    completed_tasks_count = sum(1 for t in tasks if t.status == "completed")
+
+    next_action = (
+        pending_tasks[0]["title"]
+        if pending_tasks
+        else (pending_ms[0] if pending_ms else "All milestones completed")
+    )
+    phase = "blocked" if blocked_tasks else ("completed" if not pending_ms and completed_ms else project.status)
+
+    return {
+        "project_id": project.id,
+        "name": project.name,
+        "goal": project.objectives or project.description or project.name,
+        "current_phase": phase,
+        "completed_milestones": completed_ms,
+        "pending_milestones": pending_ms,
+        "pending_tasks": pending_tasks,
+        "blocked_tasks": blocked_tasks,
+        "completed_tasks_count": completed_tasks_count,
+        "key_decisions": [d.content for d in decisions if project.name.lower() in d.content.lower()][:5],
+        "next_action": next_action,
+        "last_updated_at": project.created_at,
+    }

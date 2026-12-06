@@ -53,7 +53,7 @@ export function AgentControlBar({
               "inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors",
               chatOpen
                 ? "border-blue-500/40 bg-blue-500/15 text-blue-300"
-                : "border-zinc-800 bg-zinc-900 text-zinc-200 hover:bg-zinc-800"
+                : "border-[#34285A] bg-[#15102B] text-[#F7F4FF] hover:bg-[#1D1638]"
             )}
           >
             <MessageSquare className="h-3.5 w-3.5" />

@@ -1,20 +1,15 @@
 "use client";
 
 import {
-  Activity,
-  Bell,
-  BookOpen,
-  Bot,
   Brain,
-  FileText,
-  FolderKanban,
+  Clock,
   GraduationCap,
   LayoutDashboard,
   Mic,
   Settings,
-  Sparkles,
   X,
 } from "lucide-react";
+import { MiraLogoMark } from "@/components/MiraMascot";
 
 export interface NavItem {
   id: string;
@@ -24,16 +19,10 @@ export interface NavItem {
 
 export const NAV_ITEMS: NavItem[] = [
   { id: "dashboard", label: "Overview", icon: LayoutDashboard },
-  { id: "voice", label: "Voice Studio", icon: Mic },
+  { id: "voice", label: "Voice", icon: Mic },
   { id: "memory", label: "Memory", icon: Brain },
-  { id: "activities", label: "Activities", icon: Activity },
-  { id: "interviews", label: "Interviews", icon: GraduationCap },
-  { id: "learning", label: "Learning", icon: BookOpen },
-  { id: "projects", label: "Projects", icon: FolderKanban },
-  { id: "meetings", label: "Meetings & Docs", icon: FileText },
-  { id: "automation", label: "Automation", icon: Bot },
-  { id: "reminders", label: "Reminders", icon: Bell },
-  { id: "insights", label: "Insights", icon: Sparkles },
+  { id: "timeline", label: "Timeline", icon: Clock },
+  { id: "interviews", label: "Career", icon: GraduationCap },
   { id: "settings", label: "Settings", icon: Settings },
 ];
 
@@ -53,10 +42,10 @@ export function SidebarNav({
   const navContent = (
     <div className="flex h-full flex-col justify-between">
       <div>
-        <div className="flex items-center justify-between px-4 py-5">
-          <div className="flex items-center gap-2.5">
-            <span className="h-2.5 w-2.5 rounded-full bg-sky-400 shadow-[0_0_12px_rgba(56,189,248,0.85)]" />
-            <span className="text-lg font-bold tracking-tight text-white">
+        <div className="flex items-center justify-between px-5 py-6">
+          <div className="flex items-center gap-3">
+            <MiraLogoMark size={32} />
+            <span className="text-lg font-bold tracking-tight text-[#F7F4FF]">
               MIRA
             </span>
           </div>
@@ -65,14 +54,14 @@ export function SidebarNav({
               type="button"
               onClick={onCloseMobile}
               aria-label="Close navigation"
-              className="md:hidden rounded-lg p-1 text-zinc-400 hover:bg-white/10 hover:text-zinc-100"
+              className="md:hidden rounded-xl p-1.5 text-[#B9B0D0] hover:bg-white/10 hover:text-[#F7F4FF]"
             >
               <X className="h-4 w-4" />
             </button>
           )}
         </div>
 
-        <nav className="space-y-1 px-2.5" aria-label="Primary navigation">
+        <nav className="space-y-1.5 px-3.5" aria-label="Primary navigation">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = activeSection === item.id;
@@ -84,15 +73,15 @@ export function SidebarNav({
                   onSelect(item.id);
                   onCloseMobile?.();
                 }}
-                className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-[13px] font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
+                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B5CF6] ${
                   active
-                    ? "bg-sky-400/15 text-sky-300 border border-sky-400/25 shadow-[inset_0_1px_0_0_rgba(56,189,248,0.18)]"
-                    : "border border-transparent text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.05]"
+                    ? "bg-white/[0.1] text-[#F7F4FF] border border-[#C4B5FD]/35 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.18),0_8px_20px_-8px_rgba(139,92,246,0.45)] backdrop-blur-md"
+                    : "border border-transparent text-[#B9B0D0] hover:text-[#F7F4FF] hover:bg-white/[0.05]"
                 }`}
               >
                 <Icon
                   className={`h-4 w-4 shrink-0 ${
-                    active ? "text-sky-300" : "text-zinc-500"
+                    active ? "text-[#C4B5FD]" : "text-[#82799F]"
                   }`}
                 />
                 <span>{item.label}</span>
@@ -102,26 +91,27 @@ export function SidebarNav({
         </nav>
       </div>
 
-      <div className="p-3.5 border-t border-white/[0.07] text-[11px] text-zinc-500">
-        Memory Intelligence &amp; Response Assistant
+      <div className="m-3.5 rounded-2xl glass-well p-3 text-[11px] text-[#B9B0D0] space-y-1">
+        <div className="font-medium text-[#C4B5FD]">Hands-Free Voice Companion</div>
+        <div className="text-[#82799F]">Say &ldquo;Hey MIRA&rdquo; anytime while running.</div>
       </div>
     </div>
   );
 
   return (
     <>
-      <aside className="hidden md:flex w-56 shrink-0 flex-col glass-sidebar">
+      <aside className="hidden md:flex w-60 shrink-0 flex-col glass-sidebar">
         {navContent}
       </aside>
 
       {mobileOpen && (
         <div className="fixed inset-0 z-50 flex md:hidden">
           <div
-            className="fixed inset-0 bg-black/70 backdrop-blur-sm"
+            className="fixed inset-0 bg-black/75 backdrop-blur-sm"
             onClick={onCloseMobile}
             aria-hidden="true"
           />
-          <aside className="relative z-10 w-64 max-w-[80vw] glass-sidebar">
+          <aside className="relative z-10 w-68 max-w-[82vw] glass-sidebar">
             {navContent}
           </aside>
         </div>

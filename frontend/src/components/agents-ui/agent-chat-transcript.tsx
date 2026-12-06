@@ -69,7 +69,7 @@ export function AgentChatTranscript({
       )}
     >
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-medium text-zinc-300">
+        <span className="text-[11px] font-medium text-[#E5DEF8]">
           Agent Chat Transcript
         </span>
         <AgentChatIndicator state={state} />
@@ -83,7 +83,7 @@ export function AgentChatTranscript({
         )}
       >
         {entries.length === 0 ? (
-          <p className="text-zinc-500">
+          <p className="text-[#82799F]">
             Speak or send a message below — live voice transcriptions and room chat appear here.
           </p>
         ) : (
@@ -96,7 +96,7 @@ export function AgentChatTranscript({
                   "rounded-lg px-2.5 py-1.5",
                   isUser
                     ? "bg-blue-500/15 border border-blue-500/20 text-blue-100"
-                    : "bg-zinc-900 border border-zinc-800 text-zinc-200"
+                    : "bg-[#15102B] border border-[#34285A] text-[#F7F4FF]"
                 )}
               >
                 <span className="font-semibold text-blue-400 mr-1.5">
@@ -115,7 +115,7 @@ export function AgentChatTranscript({
           value={text}
           onChange={(e) => setText(e.target.value)}
           placeholder="Message MIRA in live room..."
-          className="flex-1 rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-blue-500"
+          className="flex-1 rounded-lg border border-[#34285A] bg-[#15102B] px-3 py-1.5 text-xs text-white placeholder:text-[#82799F] focus:outline-none focus:border-blue-500"
         />
         <button
           type="submit"

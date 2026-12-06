@@ -1,14 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   VideoTrack,
   isTrackReference,
+  useDataChannel,
   useTracks,
   useVoiceAssistant,
 } from "@livekit/components-react";
 import { Track } from "livekit-client";
-import { AlertCircle, Camera, Mic, MicOff, Monitor } from "lucide-react";
+import { AlertCircle, Camera, Languages, Mic, MicOff, Monitor } from "lucide-react";
+import { miraApi } from "@/lib/api";
 import {
   AgentAudioVisualizerAura,
   AgentAudioVisualizerBar,
@@ -29,16 +31,41 @@ const IDLE_BAR_HEIGHTS = [
   56, 36, 48, 30, 22,
 ];
 
+type LangMode = "auto" | "en" | "ta" | "te" | "hi";
+
+const LANG_OPTIONS: { id: LangMode; label: string }[] = [
+  { id: "auto", label: "Auto" },
+  { id: "en", label: "EN" },
+  { id: "ta", label: "தமிழ்" },
+  { id: "te", label: "తెలుగు" },
+  { id: "hi", label: "हिंदी" },
+];
+
 function ActiveVoiceStage({
   visualizerStyle,
   compact,
+  languageMode,
+  onSyncPreferences,
 }: {
   visualizerStyle: VisualizerStyle;
   compact: boolean;
+  languageMode: LangMode;
+  onSyncPreferences: () => void;
 }) {
   const { state, audioTrack } = useVoiceAssistant();
   const { disconnect } = useMiraVoiceSession();
   const [showTranscript, setShowTranscript] = useState(!compact);
+  const { send: sendLanguage } = useDataChannel("mira.language");
+  useDataChannel("mira.refresh", () => {
+    onSyncPreferences();
+  });
+
+  useEffect(() => {
+    const payload = new TextEncoder().encode(JSON.stringify({ mode: languageMode }));
+    void sendLanguage(payload, { reliable: true, topic: "mira.language" }).catch(
+      () => undefined
+    );
+  }, [languageMode, sendLanguage]);
 
   const videoTracks = useTracks([
     { source: Track.Source.Camera, withPlaceholder: false },
@@ -102,7 +129,7 @@ function ActiveVoiceStage({
               key={`${trackRef.participant.identity}-${trackRef.source}`}
               className="rounded-lg glass-well overflow-hidden"
             >
-              <div className="px-2.5 py-1 text-[10px] uppercase tracking-wide text-zinc-400 border-b border-white/[0.08] flex justify-between">
+              <div className="px-2.5 py-1 text-[10px] uppercase tracking-wide text-[#B9B0D0] border-b border-white/[0.08] flex justify-between">
                 <span>
                   {trackRef.source === Track.Source.ScreenShare
                     ? "Screen Share Vision"
@@ -137,31 +164,93 @@ export function VoicePanel({ compact = false }: { compact?: boolean }) {
     useMiraVoiceSession();
   const [visualizerStyle, setVisualizerStyle] =
     useState<VisualizerStyle>("bar");
+  const [languageMode, setLanguageMode] = useState<LangMode>("auto");
+
+  const loadLanguageMode = useCallback(async () => {
+    try {
+      const pref = await miraApi.getVoicePreferences();
+      setLanguageMode(
+        pref.input_mode === "auto" ? "auto" : pref.preferred_response_language
+      );
+    } catch {
+      // Keep UI responsive while offline
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadLanguageMode();
+  }, [loadLanguageMode]);
+
+  const handleSelectLanguage = async (mode: LangMode) => {
+    setLanguageMode(mode);
+    try {
+      if (mode === "auto") {
+        await miraApi.updateVoicePreferences({ input_mode: "auto" });
+      } else {
+        await miraApi.updateVoicePreferences({
+          input_mode: "preferred",
+          preferred_response_language: mode,
+        });
+      }
+    } catch {
+      // Non-fatal if API is temporarily unreachable
+    }
+  };
 
   return (
     <section className="rounded-xl glass-panel p-4 space-y-3.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold text-zinc-100">
-          Voice &amp; Vision
-        </h2>
+        <div className="flex items-center gap-2">
+          <h2 className="text-sm font-semibold text-[#F7F4FF]">
+            Voice &amp; Vision
+          </h2>
+          <span className="text-[10px] rounded-full border border-white/[0.08] bg-white/[0.04] px-2 py-0.5 text-[#B9B0D0]">
+            {languageMode === "auto"
+              ? "Auto-mirror"
+              : `Locked: ${languageMode.toUpperCase()}`}
+          </span>
+        </div>
 
-        <div className="flex rounded-lg glass-well p-0.5 text-[11px]">
-          {(["bar", "wave", "radial", "grid", "aura"] as VisualizerStyle[]).map(
-            (style) => (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <div
+            className="flex items-center rounded-lg glass-well p-0.5 text-[11px]"
+            title="Switch between automatic language detection and manual language lock"
+          >
+            <Languages className="h-3 w-3 text-violet-400 ml-1.5 mr-1 shrink-0" />
+            {LANG_OPTIONS.map((opt) => (
               <button
-                key={style}
+                key={opt.id}
                 type="button"
-                onClick={() => setVisualizerStyle(style)}
-                className={`px-2 py-1 rounded-md capitalize transition-colors ${
-                  visualizerStyle === style
-                    ? "bg-white/[0.12] text-sky-300 font-medium"
-                    : "text-zinc-400 hover:text-zinc-200"
+                onClick={() => void handleSelectLanguage(opt.id)}
+                className={`px-2 py-1 rounded-md transition-colors ${
+                  languageMode === opt.id
+                    ? "bg-white/[0.12] text-violet-300 font-medium"
+                    : "text-[#B9B0D0] hover:text-[#F7F4FF]"
                 }`}
               >
-                {style}
+                {opt.label}
               </button>
-            )
-          )}
+            ))}
+          </div>
+
+          <div className="flex rounded-lg glass-well p-0.5 text-[11px]">
+            {(["bar", "wave", "radial", "grid", "aura"] as VisualizerStyle[]).map(
+              (style) => (
+                <button
+                  key={style}
+                  type="button"
+                  onClick={() => setVisualizerStyle(style)}
+                  className={`px-2 py-1 rounded-md capitalize transition-colors ${
+                    visualizerStyle === style
+                      ? "bg-white/[0.12] text-violet-300 font-medium"
+                      : "text-[#B9B0D0] hover:text-[#F7F4FF]"
+                  }`}
+                >
+                  {style}
+                </button>
+              )
+            )}
+          </div>
         </div>
       </div>
 
@@ -183,14 +272,19 @@ export function VoicePanel({ compact = false }: { compact?: boolean }) {
       )}
 
       {connected ? (
-        <ActiveVoiceStage visualizerStyle={visualizerStyle} compact={compact} />
+        <ActiveVoiceStage
+          visualizerStyle={visualizerStyle}
+          compact={compact}
+          languageMode={languageMode}
+          onSyncPreferences={() => void loadLanguageMode()}
+        />
       ) : (
         <div className="space-y-3">
           <div className="h-24 flex items-center justify-center gap-1.5 rounded-lg glass-well px-4">
             {IDLE_BAR_HEIGHTS.map((pct, idx) => (
               <span
                 key={idx}
-                className="w-1.5 rounded-full bg-sky-400/30"
+                className="w-1.5 rounded-full bg-violet-400/30"
                 style={{ height: `${pct}%` }}
               />
             ))}
@@ -201,7 +295,7 @@ export function VoicePanel({ compact = false }: { compact?: boolean }) {
               type="button"
               disabled={connecting}
               onClick={() => void connect()}
-              className="flex-1 inline-flex items-center justify-center gap-2 rounded-lg glass-btn-primary disabled:opacity-50 py-2.5 px-4 text-[13px] font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300"
+              className="flex-1 inline-flex items-center justify-center gap-2 rounded-lg glass-btn-primary disabled:opacity-50 py-2.5 px-4 text-[13px] font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300"
             >
               <Mic className="h-4 w-4" />
               {connecting ? "Connecting..." : "Start Voice"}

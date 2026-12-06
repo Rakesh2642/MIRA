@@ -18,6 +18,54 @@ services:
       timeout: 5s
       retries: 10
 
+  livekit:
+    image: livekit/livekit-server:latest
+    container_name: mira-livekit
+    restart: unless-stopped
+    command: --config /etc/livekit.yaml
+    ports:
+      - "7880:7880"
+      - "7881:7881"
+      - "50000-50100:50000-50100/udp"
+    volumes:
+      - ./infra/livekit/livekit.yaml:/etc/livekit.yaml:ro
+    profiles: ["self-hosted"]
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: mira-ollama
+    restart: unless-stopped
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    profiles: ["local-ai"]
+
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    container_name: mira-rabbitmq
+    restart: unless-stopped
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    profiles: ["memory-workers"]
+
+  tika:
+    image: apache/tika:latest
+    container_name: mira-tika
+    restart: unless-stopped
+    ports:
+      - "9998:9998"
+    profiles: ["docs"]
+
+  searxng:
+    image: searxng/searxng:latest
+    container_name: mira-searxng
+    restart: unless-stopped
+    ports:
+      - "8888:8080"
+    profiles: ["research"]
+
   backend:
     build:
       context: ./backend
@@ -65,3 +113,4 @@ services:
 
 volumes:
   postgres_data:
+  ollama_data:

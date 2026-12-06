@@ -1,0 +1,2040 @@
+{
+  "generated_at": "2026-12-06T10:03:17.881765+00:00",
+  "totals": {
+    "total": 184,
+    "passed": 184,
+    "failed": 0,
+    "total_duration_ms": 24226.6
+  },
+  "module_summary": [
+    {
+      "module": "0. Core & Auth",
+      "total": 20,
+      "passed": 20,
+      "min_ms": 1.14,
+      "avg_ms": 37.97,
+      "p95_ms": 263.69,
+      "max_ms": 263.69,
+      "total_ms": 759.35
+    },
+    {
+      "module": "1. AI Voice & Conversation",
+      "total": 39,
+      "passed": 39,
+      "min_ms": 0.01,
+      "avg_ms": 291.85,
+      "p95_ms": 250.22,
+      "max_ms": 10312.9,
+      "total_ms": 11382.07
+    },
+    {
+      "module": "2. Personal Memory & Knowledge",
+      "total": 33,
+      "passed": 33,
+      "min_ms": 5.08,
+      "avg_ms": 19.29,
+      "p95_ms": 74.91,
+      "max_ms": 82.73,
+      "total_ms": 636.62
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "total": 72,
+      "passed": 72,
+      "min_ms": 2.68,
+      "avg_ms": 153.13,
+      "p95_ms": 33.22,
+      "max_ms": 9926.72,
+      "total_ms": 11025.04
+    },
+    {
+      "module": "4. Career Intelligence & Mock Interview",
+      "total": 20,
+      "passed": 20,
+      "min_ms": 7.03,
+      "avg_ms": 21.18,
+      "p95_ms": 39.15,
+      "max_ms": 39.15,
+      "total_ms": 423.52
+    }
+  ],
+  "steps": [
+    {
+      "module": "0. Core & Auth",
+      "kind": "API",
+      "target": "GET /api/v1/health",
+      "description": "Backend & DB health check",
+      "status_code": 200,
+      "duration_ms": 144.09,
+      "passed": true,
+      "detail": "db=sqlite"
+    },
+    {
+      "module": "0. Core & Auth",
+      "kind": "API",
+      "target": "GET /api/v1/modules",
+      "description": "List all 10 PRD modules",
+      "status_code": 200,
+      "duration_ms": 4.59,
+      "passed": true,
+      "detail": "modules=10"
+    },
+    {
+      "module": "0. Core & Auth",
+      "kind": "API",
+      "target": "POST /api/v1/auth/register",
+      "description": "Register primary user (Argon2 + JWT)",
+      "status_code": 201,
+      "duration_ms": 263.69,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "0. Core & Auth",
+      "kind": "API",
+      "target": "POST /api/v1/auth/register",
+      "description": "Register secondary isolation user",
+      "status_code": 201,
+      "duration_ms": 122.94,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "0. Core & Auth",
+      "kind": "API",
+      "target": "POST /api/v1/auth/login",
+      "description": "Login with email & Argon2 password",
+      "status_code": 200,
+      "duration_ms": 112.55,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "0. Core & Auth",
+      "kind": "API",
+      "target": "GET /api/v1/auth/me",
+      "description": "Inspect authenticated profile (/auth/me)",
+      "status_code": 200,
+      "duration_ms": 9.1,
+      "passed": true,
+      "detail": "suite.primary@mira.ai"
+    },
+    {
+      "module": "1. AI Voice & Conversation",
+      "kind": "API",
+      "target": "GET /api/v1/voice/health",
+      "description": "Voice pipeline health (ASR, TTS, LiveKit, Ollama, privacy)",
+      "status_code": 200,
+      "duration_ms": 250.22,
+      "passed": true,
+      "detail": "whisper=faster-whisper:base"
+    },
+    {
+      "module": "1. AI Voice & Conversation",
+      "kind": "API",
+      "target": "POST /api/v1/voice/token",
+      "description": "Request LiveKit JWT token",
+      "status_code": 200,
+      "duration_ms": 5.99,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "1. AI Voice & Conversation",
+      "kind": "API",
+      "target": "POST /api/v1/voice/session",
+      "description": "Initialize multilingual voice session",
+      "status_code": 200,
+      "duration_ms": 102.94,
+      "passed": true,
+      "detail": "persona=Leda"
+    },
+    {
+      "module": "1. AI Voice & Conversation",
+      "kind": "API",
+      "target": "POST /api/v1/voice/transcribe",
+      "description": "Ephemeral ASR endpoint validation check",
+      "status_code": 400,
+      "duration_ms": 8.51,
+      "passed": true,
+      "detail": "rejected empty audio cleanly"
+    },
+    {
+      "module": "1. AI Voice & Conversation",
+      "kind": "API",
+      "target": "GET /api/v1/preferences/voice",
+      "description": "Read voice & language preference",
+      "status_code": 200,
+      "duration_ms": 8.91,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "1. AI Voice & Conversation",
+      "kind": "API",
+      "target": "PATCH /api/v1/preferences/voice",
+      "description": "Update register=everyday & speed=1.05",
+      "status_code": 200,
+      "duration_ms": 20.52,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "1. AI Voice & Conversation",
+      "kind": "API",
+      "target": "POST /api/v1/chat",
+      "description": "Chat turn: Tamil + English code-mix + urgent tone hint",
+      "status_code": 200,
+      "duration_ms": 101.4,
+      "passed": true,
+      "detail": "ta->ta"
+    },
+    {
+      "module": "1. AI Voice & Conversation",
+      "kind": "API",
+      "target": "POST /api/v1/chat",
+      "description": "Chat turn: Mid-session auto switch to Telugu",
+      "status_code": 200,
+      "duration_ms": 84.17,
+      "passed": true,
+      "detail": "te->te"
+    },
+    {
+      "module": "1. AI Voice & Conversation",
+      "kind": "API",
+      "target": "POST /api/v1/chat",
+      "description": "Chat turn: Romanized Tamil auto-detection",
+      "status_code": 200,
+      "duration_ms": 67.93,
+      "passed": true,
+      "detail": "roman->ta"
+    },
+    {
+      "module": "1. AI Voice & Conversation",
+      "kind": "API",
+      "target": "POST /api/v1/chat",
+      "description": "Chat turn: Manual persistent lock ('talk in Telugu')",
+      "status_code": 200,
+      "duration_ms": 85.5,
+      "passed": true,
+      "detail": "locked=te"
+    },
+    {
+      "module": "1. AI Voice & Conversation",
+      "kind": "API",
+      "target": "POST /api/v1/chat",
+      "description": "Chat turn: Manual restore Auto ('switch to auto')",
+      "status_code": 200,
+      "duration_ms": 76.35,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "1. AI Voice & Conversation",
+      "kind": "API",
+      "target": "POST /api/v1/chat",
+      "description": "Chat turn: One-turn Hindi override",
+      "status_code": 200,
+      "duration_ms": 63.67,
+      "passed": true,
+      "detail": "en->hi"
+    },
+    {
+      "module": "1. AI Voice & Conversation",
+      "kind": "API",
+      "target": "GET /api/v1/conversations",
+      "description": "List user conversations",
+      "status_code": 200,
+      "duration_ms": 7.25,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "1. AI Voice & Conversation",
+      "kind": "API",
+      "target": "GET /api/v1/conversations/d0f3f34d-aad1-40cf-be09-54160f506846/messages",
+      "description": "Fetch flat messages for conversation",
+      "status_code": 200,
+      "duration_ms": 10.54,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "1. AI Voice & Conversation",
+      "kind": "API",
+      "target": "GET /api/v1/conversations/d0f3f34d-aad1-40cf-be09-54160f506846",
+      "description": "Fetch Conversation detail + Turn & InferenceTrace latencies",
+      "status_code": 200,
+      "duration_ms": 16.22,
+      "passed": true,
+      "detail": "turns=12, traces=18"
+    },
+    {
+      "module": "1. AI Voice & Conversation",
+      "kind": "API",
+      "target": "GET /api/v1/privacy/consent",
+      "description": "List user consent records",
+      "status_code": 200,
+      "duration_ms": 25.96,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "1. AI Voice & Conversation",
+      "kind": "API",
+      "target": "PUT /api/v1/privacy/consent",
+      "description": "Disable emotion_adaptation consent",
+      "status_code": 200,
+      "duration_ms": 34.91,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "1. AI Voice & Conversation",
+      "kind": "API",
+      "target": "POST /api/v1/chat",
+      "description": "Verify neutral tone fallback after emotion opt-out",
+      "status_code": 200,
+      "duration_ms": 66.05,
+      "passed": true,
+      "detail": "tone=neutral"
+    },
+    {
+      "module": "1. AI Voice & Conversation",
+      "kind": "Voice Tool",
+      "target": "voice.create_task",
+      "description": "Voice create_task tool",
+      "status_code": "OK",
+      "duration_ms": 2.11,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "1. AI Voice & Conversation",
+      "kind": "Voice Tool",
+      "target": "voice.list_pending_tasks",
+      "description": "Voice list_pending_tasks tool",
+      "status_code": "OK",
+      "duration_ms": 1.84,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "1. AI Voice & Conversation",
+      "kind": "Voice Tool",
+      "target": "voice.complete_task",
+      "description": "Voice complete_task tool",
+      "status_code": "OK",
+      "duration_ms": 3.13,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "1. AI Voice & Conversation",
+      "kind": "Voice Tool",
+      "target": "voice.log_activity",
+      "description": "Voice log_activity tool",
+      "status_code": "OK",
+      "duration_ms": 1.54,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "1. AI Voice & Conversation",
+      "kind": "Voice Tool",
+      "target": "voice.save_memory",
+      "description": "Voice save_memory tool",
+      "status_code": "OK",
+      "duration_ms": 1.55,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "1. AI Voice & Conversation",
+      "kind": "Voice Tool",
+      "target": "voice.search_memory",
+      "description": "Voice search_memory tool",
+      "status_code": "OK",
+      "duration_ms": 1.95,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "1. AI Voice & Conversation",
+      "kind": "Voice Tool",
+      "target": "voice.search_web",
+      "description": "Voice search_web tool",
+      "status_code": "OK",
+      "duration_ms": 0.01,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "1. AI Voice & Conversation",
+      "kind": "Voice Tool",
+      "target": "voice.browser_control",
+      "description": "Voice browser_control tool (ego lite)",
+      "status_code": "OK",
+      "duration_ms": 1.64,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "1. AI Voice & Conversation",
+      "kind": "Voice Tool",
+      "target": "voice.get_daily_summary",
+      "description": "Voice get_daily_summary tool",
+      "status_code": "OK",
+      "duration_ms": 1.63,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "1. AI Voice & Conversation",
+      "kind": "Voice Tool",
+      "target": "voice.create_learning_roadmap",
+      "description": "Voice create_learning_roadmap tool",
+      "status_code": "OK",
+      "duration_ms": 1.47,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "1. AI Voice & Conversation",
+      "kind": "Voice Tool",
+      "target": "voice.create_project",
+      "description": "Voice create_project tool",
+      "status_code": "OK",
+      "duration_ms": 1.48,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "1. AI Voice & Conversation",
+      "kind": "Voice Tool",
+      "target": "voice.list_projects",
+      "description": "Voice list_projects tool",
+      "status_code": "OK",
+      "duration_ms": 1.48,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "1. AI Voice & Conversation",
+      "kind": "Voice Tool",
+      "target": "voice.create_reminder",
+      "description": "Voice create_reminder tool (3:00 p.m. clock time)",
+      "status_code": "OK",
+      "duration_ms": 2.23,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "1. AI Voice & Conversation",
+      "kind": "Voice Tool",
+      "target": "voice.list_reminders",
+      "description": "Voice list_reminders tool",
+      "status_code": "OK",
+      "duration_ms": 1.96,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "1. AI Voice & Conversation",
+      "kind": "Voice Tool",
+      "target": "voice.delete_reminder",
+      "description": "Voice delete_reminder tool",
+      "status_code": "OK",
+      "duration_ms": 1.64,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "1. AI Voice & Conversation",
+      "kind": "Voice Tool",
+      "target": "voice.search_codebase",
+      "description": "Voice read-only search_codebase tool",
+      "status_code": "OK",
+      "duration_ms": 10312.9,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "1. AI Voice & Conversation",
+      "kind": "Voice Tool",
+      "target": "voice.read_code_file",
+      "description": "Voice read-only read_code_file tool",
+      "status_code": "OK",
+      "duration_ms": 1.42,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "1. AI Voice & Conversation",
+      "kind": "Voice Tool",
+      "target": "voice.start_mock_interview",
+      "description": "Voice start_mock_interview tool",
+      "status_code": "OK",
+      "duration_ms": 1.63,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "1. AI Voice & Conversation",
+      "kind": "Voice Tool",
+      "target": "voice.search_documents",
+      "description": "Voice search_documents tool",
+      "status_code": "OK",
+      "duration_ms": 1.64,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "1. AI Voice & Conversation",
+      "kind": "Voice Tool",
+      "target": "voice.set_language_mode",
+      "description": "Voice set_language_mode tool",
+      "status_code": "OK",
+      "duration_ms": 1.77,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "1. AI Voice & Conversation",
+      "kind": "Voice Tool",
+      "target": "voice.analyze_tone_cue",
+      "description": "Voice analyze_tone_cue tool",
+      "status_code": "OK",
+      "duration_ms": 0.01,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "2. Personal Memory & Knowledge",
+      "kind": "API",
+      "target": "POST /api/v1/memories",
+      "description": "Create active memory record",
+      "status_code": 201,
+      "duration_ms": 15.86,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "2. Personal Memory & Knowledge",
+      "kind": "API",
+      "target": "PATCH /api/v1/memories/5f9956fb-f94d-4464-9e0c-e145eebb62da",
+      "description": "Patch memory content",
+      "status_code": 200,
+      "duration_ms": 13.54,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "2. Personal Memory & Knowledge",
+      "kind": "API",
+      "target": "DELETE /api/v1/memories/5f9956fb-f94d-4464-9e0c-e145eebb62da",
+      "description": "Delete memory record",
+      "status_code": 200,
+      "duration_ms": 11.93,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "2. Personal Memory & Knowledge",
+      "kind": "API",
+      "target": "POST /api/v1/memory",
+      "description": "Create memory via Blueprint alias (/memory)",
+      "status_code": 201,
+      "duration_ms": 11.35,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "2. Personal Memory & Knowledge",
+      "kind": "API",
+      "target": "GET /api/v1/memory",
+      "description": "List memories via /memory alias",
+      "status_code": 200,
+      "duration_ms": 6.13,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "2. Personal Memory & Knowledge",
+      "kind": "API",
+      "target": "DELETE /api/v1/memory/a91e066b-ea15-4416-b823-5aca867f94a2",
+      "description": "Delete memory via /memory alias",
+      "status_code": 200,
+      "duration_ms": 11.93,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "2. Personal Memory & Knowledge",
+      "kind": "API",
+      "target": "PUT /api/v1/preferences",
+      "description": "Upsert KV preference",
+      "status_code": 200,
+      "duration_ms": 14.03,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "2. Personal Memory & Knowledge",
+      "kind": "API",
+      "target": "GET /api/v1/preferences",
+      "description": "List KV preferences",
+      "status_code": 200,
+      "duration_ms": 5.08,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "2. Personal Memory & Knowledge",
+      "kind": "API",
+      "target": "POST /api/v1/chat",
+      "description": "Sensitivity gate: hold secret as candidate",
+      "status_code": 200,
+      "duration_ms": 73.38,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "2. Personal Memory & Knowledge",
+      "kind": "API",
+      "target": "GET /api/v1/memories",
+      "description": "List candidate memories",
+      "status_code": 200,
+      "duration_ms": 7.24,
+      "passed": true,
+      "detail": "held=1"
+    },
+    {
+      "module": "2. Personal Memory & Knowledge",
+      "kind": "API",
+      "target": "POST /api/v1/memories/37c4330e-e126-4eaa-ae4b-750e064d5947/approve",
+      "description": "Approve candidate -> active",
+      "status_code": 200,
+      "duration_ms": 19.13,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "2. Personal Memory & Knowledge",
+      "kind": "API",
+      "target": "POST /api/v1/memories/37c4330e-e126-4eaa-ae4b-750e064d5947/archive",
+      "description": "Archive memory -> archived",
+      "status_code": 200,
+      "duration_ms": 17.77,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "2. Personal Memory & Knowledge",
+      "kind": "API",
+      "target": "POST /api/v1/chat",
+      "description": "Auto-admit PostgreSQL stack fact",
+      "status_code": 200,
+      "duration_ms": 82.73,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "2. Personal Memory & Knowledge",
+      "kind": "API",
+      "target": "POST /api/v1/chat",
+      "description": "Trigger conflict (Actually I switched to SQLite)",
+      "status_code": 200,
+      "duration_ms": 74.91,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "2. Personal Memory & Knowledge",
+      "kind": "API",
+      "target": "GET /api/v1/memories/conflicts/open",
+      "description": "List open memory conflicts",
+      "status_code": 200,
+      "duration_ms": 9.02,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "2. Personal Memory & Knowledge",
+      "kind": "API",
+      "target": "POST /api/v1/memories/conflicts/3d33d7d9-b096-4129-9497-426a74c7b476/resolve",
+      "description": "Resolve conflict (resolved_use_new)",
+      "status_code": 200,
+      "duration_ms": 24.93,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "2. Personal Memory & Knowledge",
+      "kind": "API",
+      "target": "POST /api/v1/memories/42b9d01c-249f-48b2-ac2d-5088b2f78ccf/corrections",
+      "description": "Submit versioned correction",
+      "status_code": 200,
+      "duration_ms": 20.77,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "2. Personal Memory & Knowledge",
+      "kind": "API",
+      "target": "GET /api/v1/memories/42b9d01c-249f-48b2-ac2d-5088b2f78ccf",
+      "description": "Read memory detail & version history (User 1)",
+      "status_code": 200,
+      "duration_ms": 7.02,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "2. Personal Memory & Knowledge",
+      "kind": "API",
+      "target": "GET /api/v1/memories/42b9d01c-249f-48b2-ac2d-5088b2f78ccf",
+      "description": "Cross-user isolation check (User 2 -> 404)",
+      "status_code": 404,
+      "duration_ms": 5.14,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "2. Personal Memory & Knowledge",
+      "kind": "API",
+      "target": "GET /api/v1/memories/search",
+      "description": "Hybrid Lexical + RRF Memory Search",
+      "status_code": 200,
+      "duration_ms": 5.6,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "2. Personal Memory & Knowledge",
+      "kind": "API",
+      "target": "POST /api/v1/conversations",
+      "description": "Create explicit conversation",
+      "status_code": 201,
+      "duration_ms": 10.52,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "2. Personal Memory & Knowledge",
+      "kind": "API",
+      "target": "POST /api/v1/conversations/485df17e-64e9-4da6-b141-76c5073d8b64/messages",
+      "description": "Capture message + Outbox event",
+      "status_code": 201,
+      "duration_ms": 22.31,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "2. Personal Memory & Knowledge",
+      "kind": "API",
+      "target": "GET /api/v1/conversations/d0f3f34d-aad1-40cf-be09-54160f506846/context",
+      "description": "Inspect WorkingContext projection",
+      "status_code": 200,
+      "duration_ms": 5.22,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "2. Personal Memory & Knowledge",
+      "kind": "API",
+      "target": "GET /api/v1/episodes",
+      "description": "List episodic memories",
+      "status_code": 200,
+      "duration_ms": 5.82,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "2. Personal Memory & Knowledge",
+      "kind": "API",
+      "target": "GET /api/v1/routines",
+      "description": "List detected routine candidates",
+      "status_code": 200,
+      "duration_ms": 6.16,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "2. Personal Memory & Knowledge",
+      "kind": "API",
+      "target": "POST /api/v1/routines/nonexistent/confirm",
+      "description": "Routine confirm validation (404 guard)",
+      "status_code": 404,
+      "duration_ms": 5.66,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "2. Personal Memory & Knowledge",
+      "kind": "API",
+      "target": "POST /api/v1/consolidation/run",
+      "description": "Consolidate episodes into summary",
+      "status_code": 200,
+      "duration_ms": 5.46,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "2. Personal Memory & Knowledge",
+      "kind": "API",
+      "target": "POST /api/v1/research/jobs",
+      "description": "Ingest Research (Trust Tier A verification)",
+      "status_code": 201,
+      "duration_ms": 34.99,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "2. Personal Memory & Knowledge",
+      "kind": "API",
+      "target": "GET /api/v1/research/jobs",
+      "description": "List research jobs",
+      "status_code": 200,
+      "duration_ms": 6.04,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "2. Personal Memory & Knowledge",
+      "kind": "API",
+      "target": "GET /api/v1/research/jobs/6375a192-4c32-4725-ab2b-eb36b4078ea5",
+      "description": "Inspect research job claims & sources",
+      "status_code": 200,
+      "duration_ms": 9.26,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "2. Personal Memory & Knowledge",
+      "kind": "API",
+      "target": "POST /api/v1/privacy/export",
+      "description": "Privacy JSON Export (/privacy/export)",
+      "status_code": 200,
+      "duration_ms": 14.52,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "2. Personal Memory & Knowledge",
+      "kind": "API",
+      "target": "POST /api/v1/export",
+      "description": "Appendix A Export (/export)",
+      "status_code": 200,
+      "duration_ms": 10.54,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "POST /api/v1/projects",
+      "description": "Create Project",
+      "status_code": 201,
+      "duration_ms": 19.97,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "GET /api/v1/projects",
+      "description": "List Projects",
+      "status_code": 200,
+      "duration_ms": 7.68,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "POST /api/v1/projects/5b4a0b3f-0c81-40ee-9e25-54035985125d/milestones",
+      "description": "Add Project Milestone",
+      "status_code": 201,
+      "duration_ms": 16.75,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "POST /api/v1/projects/5b4a0b3f-0c81-40ee-9e25-54035985125d/milestones/6620472b-e6d1-4bbc-9a2f-f187d9f7ba49/toggle",
+      "description": "Toggle Project Milestone",
+      "status_code": 200,
+      "duration_ms": 16.93,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "POST /api/v1/captures",
+      "description": "Multi-item Capture (WORK+PERSONAL+UNCLASSIFIED)",
+      "status_code": 201,
+      "duration_ms": 85.5,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "POST /api/v1/tasks",
+      "description": "Create task directly",
+      "status_code": 201,
+      "duration_ms": 15.72,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "GET /api/v1/tasks",
+      "description": "List WORK tasks",
+      "status_code": 200,
+      "duration_ms": 7.22,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "POST /api/v1/tasks/8cb5e9ae-213b-4a25-a861-cd08fc032176/scope",
+      "description": "Change task scope -> PERSONAL",
+      "status_code": 200,
+      "duration_ms": 20.73,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "PATCH /api/v1/tasks/8cb5e9ae-213b-4a25-a861-cd08fc032176",
+      "description": "Transition task status -> in_progress",
+      "status_code": 200,
+      "duration_ms": 16.86,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "POST /api/v1/tasks/e03f0bfb-55bd-4ef4-ab10-53be52b00c59/complete",
+      "description": "Complete task directly",
+      "status_code": 200,
+      "duration_ms": 12.89,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "GET /api/v1/projects/5b4a0b3f-0c81-40ee-9e25-54035985125d/state",
+      "description": "Compute Project State projection",
+      "status_code": 200,
+      "duration_ms": 11.79,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "POST /api/v1/notes",
+      "description": "Create PERSONAL note",
+      "status_code": 201,
+      "duration_ms": 17.13,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "GET /api/v1/notes",
+      "description": "Query scoped WORK notes",
+      "status_code": 200,
+      "duration_ms": 6.71,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "POST /api/v1/notes/37229e3e-76bb-4d82-939b-5d99554dc62b/to-tasks",
+      "description": "Convert PERSONAL note -> Tasks",
+      "status_code": 200,
+      "duration_ms": 22.3,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "POST /api/v1/plans/generate",
+      "description": "Generate constraint-based Daily Plan",
+      "status_code": 200,
+      "duration_ms": 30.32,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "GET /api/v1/plans/today",
+      "description": "Fetch today's schedule",
+      "status_code": 200,
+      "duration_ms": 7.02,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "POST /api/v1/plans/blocks/9d3474ea-5d0e-4f5a-8734-4be1a9005f1e/lock",
+      "description": "Lock schedule block",
+      "status_code": 200,
+      "duration_ms": 13.83,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "POST /api/v1/plans/c17ab7a4-3864-444b-b44b-d5d5cd70b1c1/accept",
+      "description": "Accept daily schedule",
+      "status_code": 200,
+      "duration_ms": 18.71,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "GET /api/v1/plans/missed",
+      "description": "Detect missed/unconfirmed plan blocks",
+      "status_code": 200,
+      "duration_ms": 7.66,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "POST /api/v1/activities",
+      "description": "Log activity record",
+      "status_code": 201,
+      "duration_ms": 12.75,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "GET /api/v1/activities",
+      "description": "List logged activities",
+      "status_code": 200,
+      "duration_ms": 6.98,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "GET /api/v1/activities/summary",
+      "description": "Compute 7-day activity summary",
+      "status_code": 200,
+      "duration_ms": 6.86,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "POST /api/v1/focus/start",
+      "description": "Start Focus Timer",
+      "status_code": 201,
+      "duration_ms": 15.92,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "POST /api/v1/focus/87e63b20-2fe5-488f-a5f5-d808784ab651/stop",
+      "description": "Stop Focus Timer",
+      "status_code": 200,
+      "duration_ms": 15.29,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "GET /api/v1/activity/events",
+      "description": "List append-only ActivityEvents",
+      "status_code": 200,
+      "duration_ms": 7.86,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "GET /api/v1/reports/daily",
+      "description": "Build WORK-scoped Daily Report",
+      "status_code": 200,
+      "duration_ms": 10.53,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "POST /api/v1/interviews",
+      "description": "Start Mock Interview",
+      "status_code": 201,
+      "duration_ms": 21.18,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "GET /api/v1/interviews",
+      "description": "List Mock Interviews",
+      "status_code": 200,
+      "duration_ms": 9.03,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "POST /api/v1/interviews/b982214b-509e-481f-a69b-62914c9f8353/answer",
+      "description": "Evaluate Interview Answer",
+      "status_code": 200,
+      "duration_ms": 33.22,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "GET /api/v1/interviews/b982214b-509e-481f-a69b-62914c9f8353",
+      "description": "Fetch Interview Detail",
+      "status_code": 200,
+      "duration_ms": 8.8,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "POST /api/v1/learning/goals",
+      "description": "Create Learning Goal",
+      "status_code": 201,
+      "duration_ms": 18.31,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "GET /api/v1/learning/goals",
+      "description": "List Learning Goals",
+      "status_code": 200,
+      "duration_ms": 8.35,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "POST /api/v1/learning/goals/a2772ef8-217f-4782-8f3c-eb0787d45bfe/progress",
+      "description": "Log Learning Progress",
+      "status_code": 200,
+      "duration_ms": 21.56,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "POST /api/v1/documents/upload",
+      "description": "Upload & extract document",
+      "status_code": 201,
+      "duration_ms": 14.38,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "GET /api/v1/documents",
+      "description": "List Documents",
+      "status_code": 200,
+      "duration_ms": 6.54,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "GET /api/v1/documents/search",
+      "description": "Search Documents",
+      "status_code": 200,
+      "duration_ms": 6.58,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "POST /api/v1/meetings",
+      "description": "Summarize Meeting & Action Items",
+      "status_code": 201,
+      "duration_ms": 20.78,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "GET /api/v1/meetings",
+      "description": "List Meetings",
+      "status_code": 200,
+      "duration_ms": 6.88,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "POST /api/v1/meetings/b008377b-82d8-4799-8175-473c42882c40/action-items/c238ee14-113e-4568-ba99-5a01db0f993d/toggle",
+      "description": "Toggle Meeting Action Item",
+      "status_code": 200,
+      "duration_ms": 16.14,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "POST /api/v1/reminders",
+      "description": "Schedule Reminder (in_minutes=0 immediate due)",
+      "status_code": 201,
+      "duration_ms": 15.4,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "GET /api/v1/reminders",
+      "description": "List Reminders",
+      "status_code": 200,
+      "duration_ms": 20.59,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "GET /api/v1/reminders/due",
+      "description": "Fetch Due / Triggered Reminders",
+      "status_code": 200,
+      "duration_ms": 7.02,
+      "passed": true,
+      "detail": "due=1"
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "POST /api/v1/reminders/f9780e3f-3b01-4451-a7ab-9230345e9649/complete",
+      "description": "Complete Reminder",
+      "status_code": 200,
+      "duration_ms": 14.6,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "DELETE /api/v1/reminders/f9780e3f-3b01-4451-a7ab-9230345e9649",
+      "description": "Delete Reminder permanently",
+      "status_code": 200,
+      "duration_ms": 13.78,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "POST /api/v1/diagnostics/search",
+      "description": "Read-only diagnostics codebase search",
+      "status_code": 200,
+      "duration_ms": 9926.72,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "POST /api/v1/diagnostics/read",
+      "description": "Read-only diagnostics source slice",
+      "status_code": 200,
+      "duration_ms": 10.5,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "POST /api/v1/diagnostics/inspect",
+      "description": "Read-only diagnostics full issue inspection",
+      "status_code": 200,
+      "duration_ms": 21.59,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "GET /api/v1/insights",
+      "description": "Generate Proactive Insights",
+      "status_code": 200,
+      "duration_ms": 27.82,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "POST /api/v1/integrations/google/connect-local",
+      "description": "Connect Personal Gmail (Zero-Cost)",
+      "status_code": 200,
+      "duration_ms": 24.19,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "GET /api/v1/integrations/connections",
+      "description": "List connected integrations",
+      "status_code": 200,
+      "duration_ms": 8.69,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "POST /api/v1/integrations/google/oauth/start",
+      "description": "Generate Google OAuth PKCE URL",
+      "status_code": 200,
+      "duration_ms": 6.35,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "GET /api/v1/integrations/google/callback",
+      "description": "OAuth callback state validation check",
+      "status_code": 400,
+      "duration_ms": 3.69,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "POST /api/v1/integrations/google/sync",
+      "description": "Sync Google Calendar / ICS feed",
+      "status_code": 200,
+      "duration_ms": 7.98,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "GET /api/v1/integrations/google/gmail/digest",
+      "description": "Fetch Gmail Inbox Digest",
+      "status_code": 200,
+      "duration_ms": 7.98,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "GET /api/v1/automation/browser/status",
+      "description": "Detect Citro Labs ego lite browser",
+      "status_code": 200,
+      "duration_ms": 3.11,
+      "passed": true,
+      "detail": "exists=True"
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "POST /api/v1/automation/execute",
+      "description": "Queue sensitive ego lite form action",
+      "status_code": 200,
+      "duration_ms": 18.49,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "POST /api/v1/automation/8a7e0d57-2906-4d41-9ec2-db29d31ef7b5/confirm",
+      "description": "Reject queued automation safely",
+      "status_code": 200,
+      "duration_ms": 23.13,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "GET /api/v1/automation/logs",
+      "description": "List browser automation logs",
+      "status_code": 200,
+      "duration_ms": 11.55,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "GET /api/v1/integrations/mcp/tools",
+      "description": "List all 13 MCP Server tools",
+      "status_code": 200,
+      "duration_ms": 2.68,
+      "passed": true,
+      "detail": "count=13"
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "POST /api/v1/integrations/mcp/call",
+      "description": "[MCP 1/13] task_create",
+      "status_code": 200,
+      "duration_ms": 17.07,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "POST /api/v1/integrations/mcp/call",
+      "description": "[MCP 2/13] task_update",
+      "status_code": 200,
+      "duration_ms": 29.76,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "POST /api/v1/integrations/mcp/call",
+      "description": "[MCP 3/13] task_complete",
+      "status_code": 200,
+      "duration_ms": 20.44,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "POST /api/v1/integrations/mcp/call",
+      "description": "[MCP 4/13] note_create",
+      "status_code": 200,
+      "duration_ms": 21.21,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "POST /api/v1/integrations/mcp/call",
+      "description": "[MCP 5/13] note_search",
+      "status_code": 200,
+      "duration_ms": 6.79,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "POST /api/v1/integrations/mcp/call",
+      "description": "[MCP 6/13] capture_to_inbox",
+      "status_code": 200,
+      "duration_ms": 37.62,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "POST /api/v1/integrations/mcp/call",
+      "description": "[MCP 7/13] plan_generate",
+      "status_code": 200,
+      "duration_ms": 25.63,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "POST /api/v1/integrations/mcp/call",
+      "description": "[MCP 8/13] plan_preview",
+      "status_code": 200,
+      "duration_ms": 8.26,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "POST /api/v1/integrations/mcp/call",
+      "description": "[MCP 9/13] activity_log",
+      "status_code": 200,
+      "duration_ms": 14.7,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "POST /api/v1/integrations/mcp/call",
+      "description": "[MCP 10/13] daily_report",
+      "status_code": 200,
+      "duration_ms": 11.26,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "POST /api/v1/integrations/mcp/call",
+      "description": "[MCP 11/13] calendar_availability",
+      "status_code": 200,
+      "duration_ms": 6.32,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "POST /api/v1/integrations/mcp/call",
+      "description": "[MCP 12/13] gmail_inbox_digest",
+      "status_code": 200,
+      "duration_ms": 6.9,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "3. Daily Activity, Productivity & MCP",
+      "kind": "API",
+      "target": "POST /api/v1/integrations/mcp/call",
+      "description": "[MCP 13/13] browser_action",
+      "status_code": 200,
+      "duration_ms": 19.56,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "4. Career Intelligence & Mock Interview",
+      "kind": "API",
+      "target": "POST /api/v1/career/resumes/import-text",
+      "description": "Ingest resume & run diagnostic audit",
+      "status_code": 201,
+      "duration_ms": 38.47,
+      "passed": true,
+      "detail": "audit_ok"
+    },
+    {
+      "module": "4. Career Intelligence & Mock Interview",
+      "kind": "API",
+      "target": "GET /api/v1/career/resumes",
+      "description": "List resume versions",
+      "status_code": 200,
+      "duration_ms": 9.11,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "4. Career Intelligence & Mock Interview",
+      "kind": "API",
+      "target": "POST /api/v1/career/resumes/b5dccab8-cd7c-49fb-b79b-4a8de6427a16/analyse",
+      "description": "Re-analyse resume audit",
+      "status_code": 200,
+      "duration_ms": 23.25,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "4. Career Intelligence & Mock Interview",
+      "kind": "API",
+      "target": "GET /api/v1/candidates/me/profile",
+      "description": "Fetch CandidateProfile",
+      "status_code": 200,
+      "duration_ms": 7.03,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "4. Career Intelligence & Mock Interview",
+      "kind": "API",
+      "target": "PATCH /api/v1/candidates/me/profile",
+      "description": "Update CandidateProfile target roles",
+      "status_code": 200,
+      "duration_ms": 16.48,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "4. Career Intelligence & Mock Interview",
+      "kind": "API",
+      "target": "POST /api/v1/career/job-descriptions",
+      "description": "Ingest target Job Description",
+      "status_code": 201,
+      "duration_ms": 18.31,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "4. Career Intelligence & Mock Interview",
+      "kind": "API",
+      "target": "GET /api/v1/career/job-descriptions",
+      "description": "List saved JDs",
+      "status_code": 200,
+      "duration_ms": 8.07,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "4. Career Intelligence & Mock Interview",
+      "kind": "API",
+      "target": "POST /api/v1/career/matches",
+      "description": "Run JD match assessment matrix",
+      "status_code": 201,
+      "duration_ms": 22.92,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "4. Career Intelligence & Mock Interview",
+      "kind": "API",
+      "target": "POST /api/v1/career/resumes/b5dccab8-cd7c-49fb-b79b-4a8de6427a16/tailor",
+      "description": "Propose anti-fabrication tailoring diffs",
+      "status_code": 200,
+      "duration_ms": 22.95,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "4. Career Intelligence & Mock Interview",
+      "kind": "API",
+      "target": "POST /api/v1/career/changes/7ebb36bd-031f-4265-b3cd-30ff6b10de90/decide",
+      "description": "Approve evidence-grounded ResumeChange diff",
+      "status_code": 200,
+      "duration_ms": 16.42,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "4. Career Intelligence & Mock Interview",
+      "kind": "API",
+      "target": "GET /api/v1/career/resumes/b5dccab8-cd7c-49fb-b79b-4a8de6427a16/changes",
+      "description": "List ResumeChange diffs",
+      "status_code": 200,
+      "duration_ms": 8.07,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "4. Career Intelligence & Mock Interview",
+      "kind": "API",
+      "target": "GET /api/v1/career/resumes/b5dccab8-cd7c-49fb-b79b-4a8de6427a16/export-docx",
+      "description": "Export tailored DOCX resume",
+      "status_code": 200,
+      "duration_ms": 39.15,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "4. Career Intelligence & Mock Interview",
+      "kind": "API",
+      "target": "POST /api/v1/career/company-prep",
+      "description": "Generate provenance-labeled Company Prep brief",
+      "status_code": 200,
+      "duration_ms": 37.19,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "4. Career Intelligence & Mock Interview",
+      "kind": "API",
+      "target": "POST /api/v1/interviews",
+      "description": "Start adaptive SQL Mock Interview (strict mode)",
+      "status_code": 201,
+      "duration_ms": 20.09,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "4. Career Intelligence & Mock Interview",
+      "kind": "API",
+      "target": "POST /api/v1/interviews/d34c528b-434b-4035-af18-eb3b0b9e4a03/answer",
+      "description": "Evaluate SQL answer & spawn adaptive tie-breaker follow-up",
+      "status_code": 200,
+      "duration_ms": 33.43,
+      "passed": true,
+      "detail": "followup_ok"
+    },
+    {
+      "module": "4. Career Intelligence & Mock Interview",
+      "kind": "API",
+      "target": "GET /api/v1/interviews/d34c528b-434b-4035-af18-eb3b0b9e4a03/report",
+      "description": "Fetch 7-day Coaching & 0-5 Rubric Report",
+      "status_code": 200,
+      "duration_ms": 11.18,
+      "passed": true,
+      "detail": "plan_7d"
+    },
+    {
+      "module": "4. Career Intelligence & Mock Interview",
+      "kind": "API",
+      "target": "GET /api/v1/progress/skills",
+      "description": "Fetch longitudinal skill progress",
+      "status_code": 200,
+      "duration_ms": 9.26,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "4. Career Intelligence & Mock Interview",
+      "kind": "API",
+      "target": "POST /api/v1/career/resumes/upload",
+      "description": "Upload native PDF resume (PyMuPDF)",
+      "status_code": 201,
+      "duration_ms": 29.81,
+      "passed": true,
+      "detail": "pdf_high"
+    },
+    {
+      "module": "4. Career Intelligence & Mock Interview",
+      "kind": "API",
+      "target": "POST /api/v1/career/resumes/upload",
+      "description": "Upload scanned/low-text PDF & flag OCR fallback",
+      "status_code": 201,
+      "duration_ms": 21.54,
+      "passed": true,
+      "detail": "ocr_flagged"
+    },
+    {
+      "module": "4. Career Intelligence & Mock Interview",
+      "kind": "API",
+      "target": "POST /api/v1/career/resumes/upload",
+      "description": "Upload DOCX resume (python-docx)",
+      "status_code": 201,
+      "duration_ms": 30.79,
+      "passed": true,
+      "detail": "docx_ok"
+    },
+    {
+      "module": "2. Personal Memory & Knowledge",
+      "kind": "API",
+      "target": "POST /api/v1/privacy/delete",
+      "description": "Wipe User 1 data (/privacy/delete scope=all)",
+      "status_code": 200,
+      "duration_ms": 62.63,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "0. Core & Auth",
+      "kind": "Orchestrator Tool",
+      "target": "orch.create_task",
+      "description": "Orchestrator internal tool 'create_task'",
+      "status_code": "OK",
+      "duration_ms": 7.23,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "0. Core & Auth",
+      "kind": "Orchestrator Tool",
+      "target": "orch.list_pending_tasks",
+      "description": "Orchestrator internal tool 'list_pending_tasks'",
+      "status_code": "OK",
+      "duration_ms": 2.34,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "0. Core & Auth",
+      "kind": "Orchestrator Tool",
+      "target": "orch.log_activity",
+      "description": "Orchestrator internal tool 'log_activity'",
+      "status_code": "OK",
+      "duration_ms": 8.78,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "0. Core & Auth",
+      "kind": "Orchestrator Tool",
+      "target": "orch.save_memory",
+      "description": "Orchestrator internal tool 'save_memory'",
+      "status_code": "OK",
+      "duration_ms": 7.32,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "0. Core & Auth",
+      "kind": "Orchestrator Tool",
+      "target": "orch.search_memory",
+      "description": "Orchestrator internal tool 'search_memory'",
+      "status_code": "OK",
+      "duration_ms": 1.44,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "0. Core & Auth",
+      "kind": "Orchestrator Tool",
+      "target": "orch.create_learning_roadmap",
+      "description": "Orchestrator internal tool 'create_learning_roadmap'",
+      "status_code": "OK",
+      "duration_ms": 10.98,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "0. Core & Auth",
+      "kind": "Orchestrator Tool",
+      "target": "orch.create_project",
+      "description": "Orchestrator internal tool 'create_project'",
+      "status_code": "OK",
+      "duration_ms": 11.84,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "0. Core & Auth",
+      "kind": "Orchestrator Tool",
+      "target": "orch.list_projects",
+      "description": "Orchestrator internal tool 'list_projects'",
+      "status_code": "OK",
+      "duration_ms": 2.35,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "0. Core & Auth",
+      "kind": "Orchestrator Tool",
+      "target": "orch.create_reminder",
+      "description": "Orchestrator internal tool 'create_reminder'",
+      "status_code": "OK",
+      "duration_ms": 7.39,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "0. Core & Auth",
+      "kind": "Orchestrator Tool",
+      "target": "orch.list_reminders",
+      "description": "Orchestrator internal tool 'list_reminders'",
+      "status_code": "OK",
+      "duration_ms": 2.97,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "0. Core & Auth",
+      "kind": "Orchestrator Tool",
+      "target": "orch.start_mock_interview",
+      "description": "Orchestrator internal tool 'start_mock_interview'",
+      "status_code": "OK",
+      "duration_ms": 12.28,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "0. Core & Auth",
+      "kind": "Orchestrator Tool",
+      "target": "orch.search_documents",
+      "description": "Orchestrator internal tool 'search_documents'",
+      "status_code": "OK",
+      "duration_ms": 1.14,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "0. Core & Auth",
+      "kind": "Orchestrator Tool",
+      "target": "orch.get_daily_summary",
+      "description": "Orchestrator internal tool 'get_daily_summary'",
+      "status_code": "OK",
+      "duration_ms": 17.18,
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "module": "0. Core & Auth",
+      "kind": "Orchestrator Tool",
+      "target": "orch.browser_control",
+      "description": "Orchestrator internal tool 'browser_control'",
+      "status_code": "OK",
+      "duration_ms": 9.15,
+      "passed": true,
+      "detail": ""
+    }
+  ],
+  "sample_inference_traces": [
+    {
+      "id": "b5301080-ff09-4aae-a5a8-f980ee93a935",
+      "turn_id": "bd0461aa-bb83-4a92-be1a-c1101ca946b1",
+      "stage": "language_policy",
+      "model_id": "mira-lang-policy",
+      "model_version": "v1.0",
+      "language": "ta",
+      "confidence": 0.96,
+      "start_ms": 0,
+      "end_ms": 0,
+      "latency_ms": 0,
+      "status": "ok",
+      "error_code": null,
+      "created_at": "2026-12-06T10:02:54.658040"
+    },
+    {
+      "id": "b9135e78-ddb7-4948-9591-c746f1e35610",
+      "turn_id": "bd0461aa-bb83-4a92-be1a-c1101ca946b1",
+      "stage": "emotion",
+      "model_id": "mira-emotion-heuristic",
+      "model_version": "v1.0",
+      "language": "ta",
+      "confidence": 0.78,
+      "start_ms": 0,
+      "end_ms": 0,
+      "latency_ms": 0,
+      "status": "ok",
+      "error_code": null,
+      "created_at": "2026-12-06T10:02:54.658040"
+    },
+    {
+      "id": "6e1f06e6-e0d6-4a4b-901e-73798b33a2c2",
+      "turn_id": "bd0461aa-bb83-4a92-be1a-c1101ca946b1",
+      "stage": "llm",
+      "model_id": "local-fallback",
+      "model_version": "v1",
+      "language": "ta",
+      "confidence": 1.0,
+      "start_ms": 0,
+      "end_ms": 0,
+      "latency_ms": 0,
+      "status": "ok",
+      "error_code": null,
+      "created_at": "2026-12-06T10:02:54.658040"
+    },
+    {
+      "id": "d4a765e8-b70a-43f6-b75a-2a98ba98d90f",
+      "turn_id": "2a64101f-38b4-4eba-bb04-a868e2fae7bd",
+      "stage": "language_policy",
+      "model_id": "mira-lang-policy",
+      "model_version": "v1.0",
+      "language": "te",
+      "confidence": 0.96,
+      "start_ms": 0,
+      "end_ms": 0,
+      "latency_ms": 0,
+      "status": "ok",
+      "error_code": null,
+      "created_at": "2026-12-06T10:02:54.738474"
+    },
+    {
+      "id": "769f4f9f-4b5b-466d-9b6e-d150fc760d65",
+      "turn_id": "2a64101f-38b4-4eba-bb04-a868e2fae7bd",
+      "stage": "emotion",
+      "model_id": "mira-emotion-heuristic",
+      "model_version": "v1.0",
+      "language": "te",
+      "confidence": 0.5,
+      "start_ms": 0,
+      "end_ms": 0,
+      "latency_ms": 0,
+      "status": "skipped",
+      "error_code": null,
+      "created_at": "2026-12-06T10:02:54.738474"
+    },
+    {
+      "id": "ada04063-82cb-4fc8-be79-f8429d75f202",
+      "turn_id": "2a64101f-38b4-4eba-bb04-a868e2fae7bd",
+      "stage": "llm",
+      "model_id": "local-fallback",
+      "model_version": "v1",
+      "language": "te",
+      "confidence": 1.0,
+      "start_ms": 0,
+      "end_ms": 0,
+      "latency_ms": 0,
+      "status": "ok",
+      "error_code": null,
+      "created_at": "2026-12-06T10:02:54.738474"
+    },
+    {
+      "id": "73c467d9-eff6-465a-8acd-284d49f791ba",
+      "turn_id": "345d45aa-4c22-488b-a693-188d961609ee",
+      "stage": "language_policy",
+      "model_id": "mira-lang-policy",
+      "model_version": "v1.0",
+      "language": "ta",
+      "confidence": 0.88,
+      "start_ms": 0,
+      "end_ms": 0,
+      "latency_ms": 0,
+      "status": "ok",
+      "error_code": null,
+      "created_at": "2026-12-06T10:02:54.813315"
+    },
+    {
+      "id": "63725c14-cdab-4162-9d34-6fe7f2d485c3",
+      "turn_id": "345d45aa-4c22-488b-a693-188d961609ee",
+      "stage": "emotion",
+      "model_id": "mira-emotion-heuristic",
+      "model_version": "v1.0",
+      "language": "ta",
+      "confidence": 0.5,
+      "start_ms": 0,
+      "end_ms": 0,
+      "latency_ms": 0,
+      "status": "skipped",
+      "error_code": null,
+      "created_at": "2026-12-06T10:02:54.813315"
+    },
+    {
+      "id": "19ee1abb-e66c-4b06-9d2a-f2f1d23970ca",
+      "turn_id": "345d45aa-4c22-488b-a693-188d961609ee",
+      "stage": "llm",
+      "model_id": "local-fallback",
+      "model_version": "v1",
+      "language": "ta",
+      "confidence": 1.0,
+      "start_ms": 0,
+      "end_ms": 0,
+      "latency_ms": 0,
+      "status": "ok",
+      "error_code": null,
+      "created_at": "2026-12-06T10:02:54.813315"
+    }
+  ]
+}

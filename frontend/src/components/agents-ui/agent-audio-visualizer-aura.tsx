@@ -45,17 +45,17 @@ export function AgentAudioVisualizerAura({
           "rounded-full blur-md transition-transform duration-150",
           ringSize,
           state === "speaking"
-            ? "bg-sky-400"
+            ? "bg-violet-400"
             : state === "thinking"
               ? "bg-amber-400 animate-pulse"
-              : "bg-sky-500/80",
+              : "bg-violet-500/80",
           active ? "opacity-80" : "opacity-40"
         )}
         style={{ transform: `scale(${dynamicScale})` }}
       />
       <div
         className={cn(
-          "absolute rounded-full border border-sky-300/50 bg-[#050811]/85 flex items-center justify-center text-[9px] font-mono uppercase tracking-wider text-sky-200",
+          "absolute rounded-full border border-violet-300/50 bg-[#050811]/85 flex items-center justify-center text-[9px] font-mono uppercase tracking-wider text-violet-200",
           coreSize
         )}
       >

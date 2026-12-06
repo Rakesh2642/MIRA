@@ -24,7 +24,7 @@ export function AgentTrackToggle({
     <TrackToggle
       source={source}
       className={cn(
-        "!inline-flex !items-center !gap-1.5 !rounded-lg !border !border-zinc-800 !bg-zinc-900 hover:!bg-zinc-800 !px-3 !py-1.5 !text-xs !font-medium !text-zinc-100 data-[lk-enabled=true]:!border-blue-500/50 data-[lk-enabled=true]:!bg-blue-500/20 data-[lk-enabled=true]:!text-blue-300 !transition-colors",
+        "!inline-flex !items-center !gap-1.5 !rounded-lg !border !border-[#34285A] !bg-[#15102B] hover:!bg-[#1D1638] !px-3 !py-1.5 !text-xs !font-medium !text-[#F7F4FF] data-[lk-enabled=true]:!border-blue-500/50 data-[lk-enabled=true]:!bg-blue-500/20 data-[lk-enabled=true]:!text-blue-300 !transition-colors",
         className
       )}
     >

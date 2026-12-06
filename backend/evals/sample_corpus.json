@@ -1,0 +1,122 @@
+{
+  "version": "1.0",
+  "description": "Multilingual everyday speech, code-switching, override, and emotion fallback evaluation corpus for MIRA",
+  "language_cases": [
+    {
+      "id": "ta-native",
+      "text": "வணக்கம், எனக்கு இன்னைக்கு tasks என்ன இருக்கு சொல்லு",
+      "expected_detected": "ta",
+      "expected_response": "ta",
+      "expected_code_mixed": true
+    },
+    {
+      "id": "ta-codemix",
+      "text": "இன்னைக்கு Databricks pipeline error fix பண்ண help பண்ணு",
+      "expected_detected": "ta",
+      "expected_response": "ta",
+      "expected_code_mixed": true
+    },
+    {
+      "id": "ta-roman",
+      "text": "vanakkam epdi irukku today tasks sollu",
+      "expected_detected": "ta",
+      "expected_response": "ta",
+      "expected_code_mixed": true
+    },
+    {
+      "id": "te-native",
+      "text": "నమస్కారం, ఈ రోజు నా tasks list చెప్పు",
+      "expected_detected": "te",
+      "expected_response": "te",
+      "expected_code_mixed": true
+    },
+    {
+      "id": "te-codemix",
+      "text": "ఈ రోజు docker container run అవుతుందా check చెయ్యి",
+      "expected_detected": "te",
+      "expected_response": "te",
+      "expected_code_mixed": true
+    },
+    {
+      "id": "te-roman",
+      "text": "namaskaram ela unnaru today schedule cheppandi",
+      "expected_detected": "te",
+      "expected_response": "te",
+      "expected_code_mixed": true
+    },
+    {
+      "id": "hi-native",
+      "text": "नमस्ते, आज के मेरे pending tasks बताओ",
+      "expected_detected": "hi",
+      "expected_response": "hi",
+      "expected_code_mixed": true
+    },
+    {
+      "id": "hi-codemix",
+      "text": "आज FastAPI server start करके test करना है",
+      "expected_detected": "hi",
+      "expected_response": "hi",
+      "expected_code_mixed": true
+    },
+    {
+      "id": "hi-roman",
+      "text": "namaste kaise hain aaj ke tasks batao",
+      "expected_detected": "hi",
+      "expected_response": "hi",
+      "expected_code_mixed": true
+    },
+    {
+      "id": "en-clean",
+      "text": "List my pending tasks and summarize today",
+      "expected_detected": "en",
+      "expected_response": "en",
+      "expected_code_mixed": false
+    },
+    {
+      "id": "en-override-hi",
+      "text": "Explain this project roadmap in Hindi",
+      "expected_detected": "en",
+      "expected_response": "hi",
+      "expected_code_mixed": false
+    },
+    {
+      "id": "en-override-ta",
+      "text": "Please summarize my goals in Tamil",
+      "expected_detected": "en",
+      "expected_response": "ta",
+      "expected_code_mixed": false
+    }
+  ],
+  "emotion_cases": [
+    {
+      "id": "emo-hurried",
+      "text": "Give me a quick tldr of my tasks asap",
+      "enabled": true,
+      "expected_tone": "concise_and_direct"
+    },
+    {
+      "id": "emo-frustrated",
+      "text": "Docker build is failing again and not working",
+      "enabled": true,
+      "expected_tone": "calm_and_supportive"
+    },
+    {
+      "id": "emo-correction",
+      "text": "Don't use that tone, just give me the answer",
+      "enabled": true,
+      "expected_tone": "concise_and_direct"
+    },
+    {
+      "id": "emo-neutral",
+      "text": "Schedule a review meeting at 4 PM",
+      "enabled": true,
+      "expected_tone": "neutral"
+    },
+    {
+      "id": "emo-optout",
+      "text": "Docker build is failing again and not working",
+      "enabled": false,
+      "expected_tone": "neutral"
+    }
+  ]
+}

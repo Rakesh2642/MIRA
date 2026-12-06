@@ -55,3 +55,32 @@ async def test_voice_agent_task_and_insight_tools(monkeypatch: pytest.MonkeyPatc
 
     summary = await agent.get_daily_summary(ctx)  # type: ignore[arg-type]
     assert "Great momentum today." in summary
+
+    diag_res = await agent.search_codebase(ctx, query="check_due_reminders", folder="backend/app/modules/reminders")  # type: ignore[arg-type]
+    assert "backend/app/modules/reminders/service.py" in diag_res
+    file_slice = await agent.read_code_file(ctx, relative_path=".env")  # type: ignore[arg-type]
+    assert "blocked" in file_slice.lower() or "cannot" in file_slice.lower()
+
+
+@pytest.mark.asyncio
+async def test_voice_agent_live_language_switching(monkeypatch: pytest.MonkeyPatch) -> None:
+    agent = MiraVoiceAssistant()
+    updates: list[str] = []
+
+    async def fake_update_instructions(new_instructions: str) -> None:
+        updates.append(new_instructions)
+
+    monkeypatch.setattr(agent, "update_instructions", fake_update_instructions)
+
+    assert "AUTO-MIRROR EVERY TURN" in agent.instructions
+    assert "casual" in agent.instructions.lower()
+
+    locked_msg = await agent.apply_language_mode("ta")
+    assert "Tamil (ta)" in locked_msg
+    assert len(updates) == 1
+    assert "LOCKED TO TAMIL (ta)" in updates[-1]
+
+    auto_msg = await agent.apply_language_mode("auto")
+    assert "Auto" in auto_msg
+    assert len(updates) == 2
+    assert "AUTO-MIRROR EVERY TURN" in updates[-1]

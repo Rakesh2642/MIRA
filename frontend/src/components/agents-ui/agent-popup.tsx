@@ -78,10 +78,10 @@ export function AgentPopup({
             className={`h-2 w-2 rounded-full ${
               connected
                 ? "bg-emerald-400 animate-pulse"
-                : "bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.8)]"
+                : "bg-violet-400 shadow-[0_0_8px_rgba(139,92,246,0.8)]"
             }`}
           />
-          <Mic className="h-3.5 w-3.5 text-sky-400" />
+          <Mic className="h-3.5 w-3.5 text-violet-400" />
           <span>{connected ? "MIRA Live" : "Ask MIRA"}</span>
         </button>
       ) : (
@@ -93,7 +93,7 @@ export function AgentPopup({
             <button
               type="button"
               onClick={() => setOpen(false)}
-              className="text-zinc-400 hover:text-white"
+              className="text-[#B9B0D0] hover:text-white"
             >
               <X className="h-4 w-4" />
             </button>
@@ -108,7 +108,7 @@ export function AgentPopup({
             />
           ) : (
             <div className="space-y-3 text-xs">
-              <p className="text-zinc-400">
+              <p className="text-[#B9B0D0]">
                 Start a live voice session without leaving your current workspace.
               </p>
               {error && <p className="text-rose-300">{error}</p>}

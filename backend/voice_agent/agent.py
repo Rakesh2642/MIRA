@@ -1,6 +1,8 @@
+import asyncio
+import json
 import logging
 import os
-from datetime import UTC, datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 from typing import Annotated
 
@@ -21,6 +23,10 @@ from livekit.agents import (
 from livekit.plugins import google
 
 from app.core.config import get_settings
+from app.modules.diagnostics.service import read_source_file, search_source_code
+from app.modules.emotion.service import EmotionAdaptationService
+from app.modules.language.service import SUPPORTED_LANGUAGES
+from app.modules.reminders.service import parse_due_time, resolve_user_timezone
 from app.orchestrator.orchestrator import search_web_sync
 
 logger = logging.getLogger(__name__)
@@ -30,6 +36,66 @@ load_dotenv(ROOT_ENV if ROOT_ENV.exists() else None)
 settings = get_settings()
 BACKEND_INTERNAL_URL = settings.BACKEND_INTERNAL_URL
 
+MULTILINGUAL_BLUEPRINT_GUIDE = (
+    "MANDATORY MULTILINGUAL VOICE POLICY:\n"
+    "1. AUTO MIRRORING (DEFAULT): On EVERY single turn, automatically listen to the language the user "
+    "spoke (Tamil / தமிழ், Telugu / తెలుగు, Hindi / हिंदी, English, or code-mixed Tanglish / Tenglish / Hinglish) "
+    "and IMMEDIATELY speak your reply in that EXACT same language.\n"
+    "2. NEVER wait to be told 'talk in Tamil' or 'talk in Telugu' — if the user speaks Tamil, reply in Tamil "
+    "immediately; if they switch to Telugu in the next turn, reply in Telugu immediately.\n"
+    "3. TONE & STYLE: Default to a relaxed, general, casual everyday spoken tone—like a friendly peer "
+    "or teammate chatting naturally. Avoid stiff formal phrasing or overly respectful/deferential honorifics "
+    "in Tamil, Telugu, Hindi, or English (no formal literary words, sir/madam stiffness, or heavy honorifics "
+    "unless polite mode is chosen). Retain familiar English technical words (API, Docker, Databricks, task, meeting).\n"
+    "4. MANUAL OVERRIDE: If the user explicitly asks you to lock a language ('talk in Tamil', 'speak in Telugu', "
+    "'switch to Hindi', 'talk in English') OR says 'switch to auto', immediately call the `set_language_mode` "
+    "tool AND respond in the requested language."
+)
+
+
+def _compose_voice_instructions(
+    base_instructions: str,
+    input_mode: str = "auto",
+    preferred_language: str = "en",
+    register: str = "everyday",
+    emotion_enabled: bool = True,
+) -> str:
+    tone_descriptor = (
+        "polite, respectful conversational"
+        if register == "polite"
+        else "relaxed, general, casual friendly (never overly formal or overly respectful)"
+    )
+    if input_mode == "preferred" and preferred_language in SUPPORTED_LANGUAGES:
+        lang_label = SUPPORTED_LANGUAGES[preferred_language]
+        active_mode_rule = (
+            f"ACTIVE LANGUAGE MODE: LOCKED TO {lang_label.upper()} ({preferred_language}). "
+            f"Always respond in {tone_descriptor} {lang_label} even if the user mixes English words, "
+            "unless they ask for a one-turn translation or switch back to Auto."
+        )
+    else:
+        active_mode_rule = (
+            "ACTIVE LANGUAGE MODE: AUTO-MIRROR EVERY TURN. "
+            "Detect whether the user is speaking English, Tamil, Telugu, or Hindi (or Tanglish/Tenglish/Hinglish) "
+            f"and immediately reply in that same language using a {tone_descriptor} spoken tone."
+        )
+    emotion_rule = (
+        "Keep tone adaptation subtle and ephemeral (concise when hurried, calm when troubleshooting, upbeat when celebrating)."
+        if emotion_enabled
+        else "Emotion adaptation is OFF: maintain a steady, neutral, helpful tone."
+    )
+    local_tz = resolve_user_timezone()
+    local_now_str = datetime.now(local_tz).strftime("%Y-%m-%d %I:%M %p (%Z)")
+    tools_rule = (
+        f"CURRENT LOCAL TIME: {local_now_str}.\n"
+        "REMINDERS POLICY: When creating a reminder for a clock time (e.g. '3:00 p.m.') or delay (e.g. 'in 10 minutes'), "
+        "always pass `due_time` (e.g. '3:00 p.m.') or `in_minutes` to `create_reminder`. Never guess 24 hours unless asked. "
+        "Use `delete_reminder` or `complete_reminder` when removing old/completed reminders.\n"
+        "READ-ONLY CODE DIAGNOSTICS POLICY: You CAN read and search MIRA's own source code via `diagnose_codebase_issue`, "
+        "`search_codebase`, and `read_code_file` to point the user to exact files and line numbers where an issue lives, "
+        "but you CANNOT modify any files."
+    )
+    return f"{base_instructions}\n\n{MULTILINGUAL_BLUEPRINT_GUIDE}\n\n{active_mode_rule}\n{emotion_rule}\n{tools_rule}"
+
 
 class MiraVoiceAssistant(Agent):
     """MIRA LiveKit Multimodal Voice & Vision Agent powered by Google Gemini Live."""
@@ -38,9 +104,55 @@ class MiraVoiceAssistant(Agent):
         self,
         instructions: str | None = None,
         room: rtc.Room | None = None,
+        input_mode: str = "auto",
+        preferred_language: str = "en",
+        register: str = "everyday",
+        emotion_enabled: bool = True,
     ) -> None:
-        super().__init__(instructions=instructions or settings.MIRA_VOICE_INSTRUCTIONS)
+        self._base_instructions = instructions or settings.MIRA_VOICE_INSTRUCTIONS
+        self._input_mode = input_mode
+        self._preferred_language = preferred_language
+        self._register = register
+        self._emotion_enabled = emotion_enabled
+        composed = (
+            instructions
+            if instructions is not None
+            else _compose_voice_instructions(
+                self._base_instructions,
+                input_mode=self._input_mode,
+                preferred_language=self._preferred_language,
+                register=self._register,
+                emotion_enabled=self._emotion_enabled,
+            )
+        )
+        super().__init__(instructions=composed)
         self._room = room
+        self._emotion = EmotionAdaptationService()
+
+    async def apply_language_mode(self, mode: str) -> str:
+        """Dynamically switch language mode on the live Agent session."""
+        normalized = mode.strip().lower()
+        if normalized == "auto":
+            self._input_mode = "auto"
+        elif normalized in SUPPORTED_LANGUAGES:
+            self._input_mode = "preferred"
+            self._preferred_language = normalized
+        else:
+            return "Supported language modes are: auto, en, ta, te, hi."
+
+        new_instructions = _compose_voice_instructions(
+            self._base_instructions,
+            input_mode=self._input_mode,
+            preferred_language=self._preferred_language,
+            register=self._register,
+            emotion_enabled=self._emotion_enabled,
+        )
+        await self.update_instructions(new_instructions)
+        return (
+            "Switched language mode to Auto (mirrors your active spoken language automatically)."
+            if self._input_mode == "auto"
+            else f"Switched active language to {SUPPORTED_LANGUAGES[normalized]} ({normalized})."
+        )
 
     async def _notify_ui_refresh(self, event_name: str) -> None:
         if self._room is None:
@@ -280,31 +392,152 @@ class MiraVoiceAssistant(Agent):
         self,
         context: RunContext,
         title: Annotated[str, "Reminder title"],
-        in_hours: Annotated[int, "Hours from now until the reminder triggers"] = 24,
+        due_time: Annotated[
+            str,
+            "Clock time or relative time e.g. '3:00 p.m.', '15:00', 'in 10 minutes'",
+        ] = "",
+        in_minutes: Annotated[int | None, "Minutes from now until the reminder triggers"] = None,
+        in_hours: Annotated[float | None, "Hours from now if no due_time/in_minutes is given"] = None,
         recurrence: Annotated[str, "Recurrence: once, daily, or weekly"] = "once",
     ) -> str:
-        """Schedule a one-time or recurring reminder."""
-        due_at = (datetime.now(UTC) + timedelta(hours=in_hours)).isoformat()
+        """Schedule a one-time or recurring reminder using local clock time or relative delay."""
+        resolved_due = parse_due_time(
+            due_text=due_time.strip() or title,
+            in_minutes=in_minutes,
+            in_hours=in_hours,
+        )
+        local_str = resolved_due.astimezone(resolve_user_timezone()).strftime("%I:%M %p")
         async with httpx.AsyncClient(timeout=10.0) as client:
             resp = await client.post(
                 f"{BACKEND_INTERNAL_URL}/api/v1/reminders",
-                json={"title": title, "due_at": due_at, "recurrence": recurrence},
+                json={
+                    "title": title,
+                    "due_at": resolved_due.isoformat(),
+                    "recurrence": recurrence,
+                },
             )
             resp.raise_for_status()
             data = resp.json()
             await self._notify_ui_refresh("reminder_created")
-            return f"Scheduled {data['recurrence']} reminder '{data['title']}' in {in_hours} hour(s)."
+            return f"Scheduled {data['recurrence']} reminder '{data['title']}' for {local_str}."
 
     @function_tool
     async def list_reminders(self, context: RunContext) -> str:
-        """List upcoming reminders."""
+        """List active upcoming and triggered reminders with exact local times."""
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            resp = await client.get(
+                f"{BACKEND_INTERNAL_URL}/api/v1/reminders",
+                params={"active_only": "true"},
+            )
+            resp.raise_for_status()
+            items = resp.json()
+            if not items:
+                return "You have no active reminders."
+            tz = resolve_user_timezone()
+            formatted = []
+            for r in items[:8]:
+                due_raw = r.get("due_at")
+                if due_raw:
+                    dt = datetime.fromisoformat(str(due_raw)).astimezone(tz)
+                    formatted.append(f"{r['title']} ({dt.strftime('%I:%M %p')}, {r['status']})")
+                else:
+                    formatted.append(f"{r['title']} ({r['status']})")
+            return "Active reminders: " + "; ".join(formatted)
+
+    @function_tool
+    async def complete_reminder(
+        self,
+        context: RunContext,
+        reminder_id_or_title: Annotated[str, "Reminder ID or partial title to mark done/dismissed"],
+    ) -> str:
+        """Mark an active reminder as completed so it stops alerting."""
         async with httpx.AsyncClient(timeout=10.0) as client:
             resp = await client.get(f"{BACKEND_INTERNAL_URL}/api/v1/reminders")
             resp.raise_for_status()
-            items = [r for r in resp.json() if r["status"] != "completed"]
-            if not items:
-                return "You have no upcoming reminders."
-            return "Upcoming reminders: " + ", ".join(r["title"] for r in items[:5])
+            items = resp.json()
+            needle = reminder_id_or_title.strip().lower()
+            target = next(
+                (r for r in items if r["id"] == reminder_id_or_title or needle in r["title"].lower()),
+                None,
+            )
+            if target is None:
+                return f"Could not find a reminder matching '{reminder_id_or_title}'."
+            done = await client.post(f"{BACKEND_INTERNAL_URL}/api/v1/reminders/{target['id']}/complete")
+            done.raise_for_status()
+            await self._notify_ui_refresh("reminder_completed")
+            return f"Marked reminder '{target['title']}' as completed."
+
+    @function_tool
+    async def delete_reminder(
+        self,
+        context: RunContext,
+        reminder_id_or_title: Annotated[str, "Reminder ID or partial title to delete permanently"],
+    ) -> str:
+        """Permanently delete a wrong or stale reminder."""
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            resp = await client.delete(
+                f"{BACKEND_INTERNAL_URL}/api/v1/reminders/{reminder_id_or_title}"
+            )
+            if resp.status_code == 404:
+                return f"Could not find reminder matching '{reminder_id_or_title}'."
+            resp.raise_for_status()
+            await self._notify_ui_refresh("reminder_deleted")
+            return f"Deleted reminder matching '{reminder_id_or_title}'."
+
+    @function_tool
+    async def diagnose_codebase_issue(
+        self,
+        context: RunContext,
+        issue_description: Annotated[str, "Description of the bug or feature to inspect in MIRA source code"],
+    ) -> str:
+        """Strictly READ-ONLY inspection of MIRA's source files and live backend state to locate where an issue is."""
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            resp = await client.post(
+                f"{BACKEND_INTERNAL_URL}/api/v1/diagnostics/inspect",
+                json={"issue": issue_description},
+            )
+            resp.raise_for_status()
+            data = resp.json()
+            files = ", ".join(data.get("suspect_files", [])[:4])
+            runtime = "; ".join(data.get("runtime_checks", []))
+            matches = "; ".join(
+                f"{m['file']}:{m['line']}" for m in data.get("code_matches", [])[:4]
+            )
+            return (
+                f"Read-only diagnostics (no code modified). Suspect files: {files}. "
+                + (f"Matches: {matches}. " if matches else "")
+                + (f"Runtime state: {runtime}." if runtime else "")
+            )
+
+    @function_tool
+    async def search_codebase(
+        self,
+        context: RunContext,
+        query: Annotated[str, "Function name, symbol, or keyword to search in MIRA codebase"],
+        folder: Annotated[str, "Optional subfolder like backend or frontend"] = "",
+    ) -> str:
+        """Strictly READ-ONLY search across MIRA's source files."""
+        res = search_source_code(query=query, folder=folder, limit=8)
+        hits = res.get("matches", [])
+        if not hits:
+            return f"No read-only source matches found for '{query}'."
+        return "Matches (read-only): " + "; ".join(
+            f"{h['file']}:{h['line']} -> {h['snippet']}" for h in hits  # type: ignore[index]
+        )
+
+    @function_tool
+    async def read_code_file(
+        self,
+        context: RunContext,
+        relative_path: Annotated[str, "Relative file path e.g. backend/app/modules/reminders/service.py"],
+        start_line: Annotated[int, "First line number to inspect"] = 1,
+        end_line: Annotated[int, "Last line number to inspect (max +120)"] = 60,
+    ) -> str:
+        """Strictly READ-ONLY inspection of exact lines in a MIRA source file."""
+        res = read_source_file(relative_path=relative_path, start_line=start_line, end_line=end_line)
+        if not res.get("found"):
+            return str(res.get("error", "Cannot read file."))
+        return f"Read-only {res['file']} ({res['start_line']}-{res['end_line']}):\n{res['content']}"
 
     @function_tool
     async def start_mock_interview(
@@ -347,6 +580,42 @@ class MiraVoiceAssistant(Agent):
                 return f"No uploaded documents matched '{query}'."
             return " | ".join(f"{d['filename']}: {d.get('summary') or ''}" for d in docs[:3])
 
+    @function_tool
+    async def set_language_mode(
+        self,
+        context: RunContext,
+        mode: Annotated[
+            str,
+            "Language mode: 'auto' for automatic switching, or 'en', 'ta', 'te', 'hi' for preferred response language",
+        ],
+    ) -> str:
+        """Switch MIRA's voice language mode mid-session without resetting the conversation."""
+        normalized = mode.strip().lower()
+        payload: dict[str, object]
+        if normalized == "auto":
+            payload = {"input_mode": "auto"}
+        elif normalized in SUPPORTED_LANGUAGES:
+            payload = {"input_mode": "preferred", "preferred_response_language": normalized}
+        else:
+            return "Supported language modes are: auto, en (English), ta (Tamil), te (Telugu), hi (Hindi)."
+
+        async with httpx.AsyncClient(base_url=BACKEND_INTERNAL_URL, timeout=10.0) as client:
+            resp = await client.patch("/api/v1/preferences/voice", json=payload)
+            if resp.status_code >= 400:
+                return f"Could not update language preference: {resp.text}"
+        await self._notify_ui_refresh("preferences")
+        return await self.apply_language_mode(normalized)
+
+    @function_tool
+    async def analyze_tone_cue(
+        self,
+        context: RunContext,
+        utterance: Annotated[str, "Recent user utterance to derive an ephemeral tone hint"],
+    ) -> str:
+        """Return a safe, ephemeral conversational tone hint without profiling."""
+        cue = self._emotion.analyze_ephemeral(utterance, enabled=True)
+        return f"Tone hint: {cue.tone_hint} ({cue.reason})"
+
 
 async def entrypoint(ctx: JobContext) -> None:
     await ctx.connect()
@@ -362,6 +631,42 @@ async def entrypoint(ctx: JobContext) -> None:
     gemini_api_key = live_settings.GEMINI_API_KEY or os.getenv("GOOGLE_API_KEY") or ""
     voice_name = live_settings.MIRA_VOICE_NAME.strip() or "Leda"
 
+    input_mode = "auto"
+    preferred_language = "en"
+    register = "everyday"
+    emotion_enabled = True
+    try:
+        async with httpx.AsyncClient(base_url=live_settings.BACKEND_INTERNAL_URL, timeout=3.0) as client:
+            pref_resp = await client.get("/api/v1/preferences/voice")
+            if pref_resp.status_code == 200:
+                pref = pref_resp.json()
+                input_mode = str(pref.get("input_mode", "auto"))
+                preferred_language = str(pref.get("preferred_response_language", "en"))
+                register = str(pref.get("register", "everyday"))
+                emotion_enabled = bool(pref.get("emotion_adaptation_enabled", True))
+    except Exception as exc:
+        logger.debug("Skipping voice pref lookup on connect: %s", exc)
+
+    assistant = MiraVoiceAssistant(
+        room=ctx.room,
+        input_mode=input_mode,
+        preferred_language=preferred_language,
+        register=register,
+        emotion_enabled=emotion_enabled,
+    )
+
+    @ctx.room.on("data_received")
+    def _on_data_received(packet: rtc.DataPacket) -> None:
+        if getattr(packet, "topic", "") != "mira.language":
+            return
+        try:
+            payload = json.loads(packet.data.decode("utf-8"))
+            mode = str(payload.get("mode", "")).strip().lower()
+            if mode:
+                asyncio.create_task(assistant.apply_language_mode(mode))
+        except Exception as exc:
+            logger.debug("Ignoring malformed mira.language packet: %s", exc)
+
     session = AgentSession(
         llm=google.realtime.RealtimeModel(
             model=model_name,
@@ -375,10 +680,7 @@ async def entrypoint(ctx: JobContext) -> None:
 
     await session.start(
         room=ctx.room,
-        agent=MiraVoiceAssistant(
-            instructions=live_settings.MIRA_VOICE_INSTRUCTIONS,
-            room=ctx.room,
-        ),
+        agent=assistant,
         room_options=room_io.RoomOptions(
             audio_input=True,
             audio_output=True,
@@ -387,6 +689,43 @@ async def entrypoint(ctx: JobContext) -> None:
     )
 
     await session.generate_reply(instructions=live_settings.MIRA_VOICE_GREETING)
+
+    spoken_due_ids: set[str] = set()
+    stop_watcher = asyncio.Event()
+
+    async def _due_reminder_watcher() -> None:
+        while not stop_watcher.is_set():
+            try:
+                async with httpx.AsyncClient(
+                    base_url=live_settings.BACKEND_INTERNAL_URL, timeout=4.0
+                ) as client:
+                    resp = await client.get("/api/v1/reminders/due")
+                    if resp.status_code == 200:
+                        for item in resp.json():
+                            rid = str(item.get("id", ""))
+                            if rid and rid not in spoken_due_ids:
+                                spoken_due_ids.add(rid)
+                                await assistant._notify_ui_refresh("reminder_due")
+                                await session.generate_reply(
+                                    instructions=(
+                                        f"REMINDER DUE RIGHT NOW: '{item['title']}'. "
+                                        "Immediately and concisely remind the user out loud right now."
+                                    )
+                                )
+            except Exception as exc:
+                logger.debug("Due reminder poll skipped: %s", exc)
+            try:
+                await asyncio.wait_for(stop_watcher.wait(), timeout=10.0)
+            except TimeoutError:
+                pass
+
+    watcher_task = asyncio.create_task(_due_reminder_watcher())
+
+    async def _cleanup_watcher(*_args: object) -> None:
+        stop_watcher.set()
+        watcher_task.cancel()
+
+    ctx.add_shutdown_callback(_cleanup_watcher)
 
 
 if __name__ == "__main__":

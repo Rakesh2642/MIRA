@@ -34,7 +34,7 @@ export function AgentChatIndicator({
           ? "border-amber-500/40 bg-amber-500/15 text-amber-200"
           : state === "listening"
           ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
-          : "border-zinc-800 bg-zinc-900 text-zinc-300",
+          : "border-[#34285A] bg-[#15102B] text-[#E5DEF8]",
         className
       )}
     >
