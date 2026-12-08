@@ -11,6 +11,11 @@ dist/
 build/
 *.egg-info/
 
+# Tauri desktop shell
+desktop/node_modules/
+desktop/src-tauri/target/
+desktop/src-tauri/gen/
+
 # Node / Next.js
 frontend/node_modules/
 frontend/.next/
@@ -31,6 +36,7 @@ pnpm-debug.log*
 *.sqlite
 *.sqlite3
 postgres_data/
+.mira_browser_profile/
 
 # OS / IDE
 .DS_Store

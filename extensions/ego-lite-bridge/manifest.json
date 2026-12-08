@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "MIRA System Multi-Tab Bridge (ego lite)",
+  "version": "1.1.0",
+  "description": "Automatically syncs non-incognito open tabs with your local MIRA agent and executes switch/open/read commands inside ego lite.",
+  "permissions": ["activeTab", "tabs", "scripting", "storage", "alarms"],
+  "host_permissions": ["http://localhost:8000/*", "http://127.0.0.1:8000/*"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "MIRA Multi-Tab Bridge"
+  }
+}

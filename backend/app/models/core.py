@@ -96,12 +96,27 @@ class Project(Base):
     name: Mapped[str] = mapped_column(String(255))
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     objectives: Mapped[str | None] = mapped_column(Text, nullable=True)
+    business_outcome: Mapped[str | None] = mapped_column(Text, nullable=True)
+    sprint_name: Mapped[str] = mapped_column(String(64), default="Sprint 1")
+    start_date: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    deadline: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    health_status: Mapped[str] = mapped_column(String(32), default="on_track")  # on_track|at_risk|blocked
+    risk_summary: Mapped[str] = mapped_column(Text, default="")
+    budget_notes: Mapped[str] = mapped_column(String(255), default="")
+    scope_changes_count: Mapped[int] = mapped_column(Integer, default=0)
+    epics_json: Mapped[str] = mapped_column(Text, default="[]")
     tech_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     github_repo: Mapped[str | None] = mapped_column(String(255), nullable=True)
     status: Mapped[str] = mapped_column(String(32), default="active")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     milestones: Mapped[list["ProjectMilestone"]] = relationship(
+        back_populates="project", cascade="all, delete-orphan"
+    )
+    github_events: Mapped[list["GitHubDeliveryEvent"]] = relationship(
+        back_populates="project", cascade="all, delete-orphan"
+    )
+    recommendations: Mapped[list["AssignmentRecommendation"]] = relationship(
         back_populates="project", cascade="all, delete-orphan"
     )
 
@@ -150,6 +165,17 @@ class Task(Base):
     is_hard_deadline: Mapped[bool] = mapped_column(Boolean, default=False)
     parent_task_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     depends_on_task_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    # AI Delivery Copilot fields
+    ticket_key: Mapped[str] = mapped_column(String(32), default="")
+    task_type: Mapped[str] = mapped_column(String(32), default="task")  # epic|story|task|bug
+    required_skills_json: Mapped[str] = mapped_column(Text, default="[]")
+    assignee_name: Mapped[str] = mapped_column(String(128), default="")
+    reviewer_name: Mapped[str] = mapped_column(String(128), default="")
+    linked_branch: Mapped[str] = mapped_column(String(255), default="")
+    linked_pr_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    ci_status: Mapped[str] = mapped_column(String(32), default="none")  # none|passing|failing
+    blocker_reason: Mapped[str] = mapped_column(Text, default="")
+    actual_minutes: Mapped[int] = mapped_column(Integer, default=0)
     version: Mapped[int] = mapped_column(Integer, default=1)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
@@ -173,12 +199,31 @@ class LearningGoal(Base):
     user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), index=True)
     topic: Mapped[str] = mapped_column(String(255))
     target_days: Mapped[int] = mapped_column(Integer, default=30)
+    target_outcome: Mapped[str] = mapped_column(String(64), default="practical_skill")
+    current_level: Mapped[str] = mapped_column(String(32), default="beginner")
+    daily_minutes: Mapped[int] = mapped_column(Integer, default=30)
+    cost_preference: Mapped[str] = mapped_column(String(32), default="free_first")
     roadmap_markdown: Mapped[str | None] = mapped_column(Text, nullable=True)
+    phases_json: Mapped[str] = mapped_column(Text, default="[]")
+    roadmap_version: Mapped[int] = mapped_column(Integer, default=1)
+    roadmap_approved: Mapped[bool] = mapped_column(Boolean, default=False)
+    current_topic: Mapped[str] = mapped_column(String(255), default="")
+    last_completed_step: Mapped[str] = mapped_column(String(255), default="")
+    next_step: Mapped[str] = mapped_column(String(255), default="")
+    blocker_note: Mapped[str] = mapped_column(Text, default="")
+    reminder_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     progress_percent: Mapped[int] = mapped_column(Integer, default=0)
     status: Mapped[str] = mapped_column(String(32), default="active")
+    last_studied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     progress_entries: Mapped[list["LearningProgress"]] = relationship(
+        back_populates="goal", cascade="all, delete-orphan"
+    )
+    resources: Mapped[list["LearningResource"]] = relationship(
+        back_populates="goal", cascade="all, delete-orphan"
+    )
+    skill_states: Mapped[list["LearnerSkillState"]] = relationship(
         back_populates="goal", cascade="all, delete-orphan"
     )
 
@@ -189,6 +234,8 @@ class LearningProgress(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
     goal_id: Mapped[str] = mapped_column(String(36), ForeignKey("learning_goals.id"), index=True)
     note: Mapped[str] = mapped_column(Text)
+    evidence_type: Mapped[str] = mapped_column(String(32), default="note")  # note|lab|quiz|project|confirmation
+    milestone_step: Mapped[str] = mapped_column(String(255), default="")
     minutes_spent: Mapped[int] = mapped_column(Integer, default=30)
     progress_delta: Mapped[int] = mapped_column(Integer, default=10)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
@@ -306,10 +353,30 @@ class Reminder(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
     user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), index=True)
     title: Mapped[str] = mapped_column(String(255))
+    reminder_type: Mapped[str] = mapped_column(String(32), default="time")  # time|task_deadline|event_relative|recurring|condition
     due_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    recurrence: Mapped[str] = mapped_column(String(32), default="once")  # once | daily | weekly
-    status: Mapped[str] = mapped_column(String(32), default="scheduled")  # scheduled | triggered | completed
+    timezone_iana: Mapped[str] = mapped_column(String(64), default="Asia/Kolkata")
+    local_wall_time: Mapped[str] = mapped_column(String(16), default="")
+    recurrence: Mapped[str] = mapped_column(String(32), default="once")  # once | daily | weekly | custom
+    rrule: Mapped[str] = mapped_column(String(255), default="")
+    priority: Mapped[str] = mapped_column(String(16), default="medium")  # low|medium|high|critical
+    related_task_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    related_event_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    channels_json: Mapped[str] = mapped_column(Text, default='["IN_APP","PUSH"]')
+    completion_condition: Mapped[str] = mapped_column(String(32), default="MANUAL_COMPLETE")
+    escalation_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    max_escalations: Mapped[int] = mapped_column(Integer, default=2)
+    escalation_interval_minutes: Mapped[int] = mapped_column(Integer, default=30)
+    escalation_count: Mapped[int] = mapped_column(Integer, default=0)
+    snoozed_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    suppress_reason: Mapped[str] = mapped_column(String(255), default="")
+    status: Mapped[str] = mapped_column(String(32), default="scheduled")  # scheduled|triggered|snoozed|suppressed|completed|cancelled
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+    occurrences: Mapped[list["ReminderOccurrence"]] = relationship(
+        back_populates="reminder", cascade="all, delete-orphan"
+    )
 
 
 class AutomationLog(Base):
@@ -808,3 +875,602 @@ class ResumeChange(Base):
     evidence_span: Mapped[str] = mapped_column(Text, default="")
     status: Mapped[str] = mapped_column(String(32), default="proposed")  # proposed|approved|rejected
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+# ---------------------------------------------------------------------------
+# Learning & Skill Development Module Entities (v1.0 Plan)
+# ---------------------------------------------------------------------------
+
+
+class LearnerProfile(Base):
+    __tablename__ = "learner_profiles"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), unique=True, index=True)
+    role: Mapped[str] = mapped_column(String(128), default="Software & Data Engineer")
+    experience_years: Mapped[int] = mapped_column(Integer, default=2)
+    primary_tools_json: Mapped[str] = mapped_column(Text, default='["Python", "SQL", "FastAPI"]')
+    preferred_style: Mapped[str] = mapped_column(String(64), default="hands_on_with_work_examples")
+    daily_study_minutes: Mapped[int] = mapped_column(Integer, default=30)
+    cost_preference: Mapped[str] = mapped_column(String(32), default="free_first")
+    quiet_hours: Mapped[str] = mapped_column(String(32), default="22:00-07:00")
+    consent_calendar: Mapped[bool] = mapped_column(Boolean, default=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class LearningResource(Base):
+    __tablename__ = "learning_resources"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    goal_id: Mapped[str] = mapped_column(String(36), ForeignKey("learning_goals.id"), index=True)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), index=True)
+    title: Mapped[str] = mapped_column(String(255))
+    provider: Mapped[str] = mapped_column(String(128), default="Official Docs")
+    resource_type: Mapped[str] = mapped_column(String(32), default="doc")  # doc|course|lab|certification|workshop|event
+    url: Mapped[str] = mapped_column(String(512), default="")
+    level: Mapped[str] = mapped_column(String(32), default="beginner")
+    cost_notes: Mapped[str] = mapped_column(String(128), default="Free")
+    prerequisites: Mapped[str] = mapped_column(String(255), default="None")
+    duration_notes: Mapped[str] = mapped_column(String(64), default="Self-paced")
+    relevance_reason: Mapped[str] = mapped_column(Text, default="")
+    verified_status: Mapped[str] = mapped_column(String(32), default="verified_official")
+    event_date: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    last_checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    goal: Mapped["LearningGoal"] = relationship(back_populates="resources")
+
+
+class LearnerSkillState(Base):
+    __tablename__ = "learner_skill_states"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    goal_id: Mapped[str] = mapped_column(String(36), ForeignKey("learning_goals.id"), index=True)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), index=True)
+    skill_name: Mapped[str] = mapped_column(String(128))
+    mastery_state: Mapped[str] = mapped_column(String(32), default="introduced")  # introduced|practising|demonstrated|retained|needs_review
+    confidence: Mapped[float] = mapped_column(Float, default=0.5)
+    evidence_summary: Mapped[str] = mapped_column(Text, default="")
+    last_assessed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    next_review_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    goal: Mapped["LearningGoal"] = relationship(back_populates="skill_states")
+
+
+# ---------------------------------------------------------------------------
+# AI Delivery Copilot Entities (Projects, GitHub Events, Assignments, Audit)
+# ---------------------------------------------------------------------------
+
+
+class TeamMember(Base):
+    __tablename__ = "team_members"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), index=True)
+    name: Mapped[str] = mapped_column(String(128))
+    role: Mapped[str] = mapped_column(String(128), default="Full-Stack Engineer")
+    skills_json: Mapped[str] = mapped_column(Text, default="[]")
+    experience_level: Mapped[str] = mapped_column(String(32), default="senior")  # junior|mid|senior|lead
+    sprint_capacity_hours: Mapped[int] = mapped_column(Integer, default=32)
+    assigned_hours: Mapped[int] = mapped_column(Integer, default=0)
+    availability_status: Mapped[str] = mapped_column(String(32), default="available")  # available|limited|on_leave
+    timezone: Mapped[str] = mapped_column(String(64), default="Asia/Kolkata")
+    domain_tags_json: Mapped[str] = mapped_column(Text, default="[]")
+    past_performance_notes: Mapped[str] = mapped_column(Text, default="")
+    github_username: Mapped[str] = mapped_column(String(128), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class GitHubDeliveryEvent(Base):
+    __tablename__ = "github_delivery_events"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    project_id: Mapped[str] = mapped_column(String(36), ForeignKey("projects.id"), index=True)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), index=True)
+    event_type: Mapped[str] = mapped_column(String(64))
+    repo_name: Mapped[str] = mapped_column(String(255), default="")
+    actor: Mapped[str] = mapped_column(String(128), default="developer")
+    branch_name: Mapped[str] = mapped_column(String(255), default="")
+    commit_sha: Mapped[str] = mapped_column(String(64), default="")
+    pr_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    title: Mapped[str] = mapped_column(String(255), default="")
+    summary: Mapped[str] = mapped_column(Text, default="")
+    linked_ticket_key: Mapped[str] = mapped_column(String(32), default="")
+    ci_status: Mapped[str] = mapped_column(String(32), default="none")
+    files_changed_count: Mapped[int] = mapped_column(Integer, default=0)
+    raw_payload_json: Mapped[str] = mapped_column(Text, default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    project: Mapped["Project"] = relationship(back_populates="github_events")
+
+
+class AssignmentRecommendation(Base):
+    __tablename__ = "assignment_recommendations"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    project_id: Mapped[str] = mapped_column(String(36), ForeignKey("projects.id"), index=True)
+    task_id: Mapped[str] = mapped_column(String(36), ForeignKey("tasks.id"), index=True)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), index=True)
+    recommended_assignee: Mapped[str] = mapped_column(String(128))
+    recommended_reviewer: Mapped[str] = mapped_column(String(128), default="")
+    rationale: Mapped[str] = mapped_column(Text, default="")
+    score_breakdown_json: Mapped[str] = mapped_column(Text, default="{}")
+    status: Mapped[str] = mapped_column(String(32), default="pending")  # pending|approved|rejected
+    decided_by: Mapped[str] = mapped_column(String(128), default="")
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    project: Mapped["Project"] = relationship(back_populates="recommendations")
+
+
+class DeliveryAuditLog(Base):
+    __tablename__ = "delivery_audit_logs"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    project_id: Mapped[str] = mapped_column(String(36), ForeignKey("projects.id"), index=True)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), index=True)
+    action: Mapped[str] = mapped_column(String(64))
+    actor: Mapped[str] = mapped_column(String(128), default="ai_copilot")
+    fact_vs_suggestion: Mapped[str] = mapped_column(String(32), default="fact")  # fact|suggestion|human_decision
+    detail: Mapped[str] = mapped_column(Text, default="")
+    citations_json: Mapped[str] = mapped_column(Text, default="[]")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+# ---------------------------------------------------------------------------
+# Smart Automation & Supervised Browser Control (v1.0 Implementation)
+# ---------------------------------------------------------------------------
+
+
+class BrowserDomainPermission(Base):
+    __tablename__ = "browser_domain_permissions"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), index=True)
+    domain: Mapped[str] = mapped_column(String(255), index=True)
+    permission_level: Mapped[str] = mapped_column(String(32), default="read_only")  # read_only|prepare_only|supervised
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class AutomationTask(Base):
+    __tablename__ = "automation_tasks"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), index=True)
+    title: Mapped[str] = mapped_column(String(255))
+    prompt: Mapped[str] = mapped_column(Text)
+    mode: Mapped[str] = mapped_column(String(32), default="read_only")  # read_only|prepare_only|supervised
+    allowed_domains_json: Mapped[str] = mapped_column(Text, default="[]")
+    output_schema: Mapped[str] = mapped_column(String(64), default="generic_extract_v1")
+    limits_json: Mapped[str] = mapped_column(Text, default="{}")
+    status: Mapped[str] = mapped_column(String(32), default="created")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class AutomationPlan(Base):
+    __tablename__ = "automation_plans"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    task_id: Mapped[str] = mapped_column(String(36), ForeignKey("automation_tasks.id"), index=True)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), index=True)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    plan_json: Mapped[str] = mapped_column(Text, default="{}")
+    policy_result: Mapped[str] = mapped_column(String(32), default="allow")  # allow|deny|requires_review
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class AutomationRun(Base):
+    __tablename__ = "automation_runs"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    task_id: Mapped[str] = mapped_column(String(36), ForeignKey("automation_tasks.id"), index=True)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), index=True)
+    plan_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("automation_plans.id"), nullable=True)
+    status: Mapped[str] = mapped_column(String(32), default="created")
+    idempotency_key: Mapped[str] = mapped_column(String(128), unique=True)
+    current_step: Mapped[int] = mapped_column(Integer, default=0)
+    extracted_data_json: Mapped[str] = mapped_column(Text, default="[]")
+    warnings_json: Mapped[str] = mapped_column(Text, default="[]")
+    report_summary: Mapped[str] = mapped_column(Text, default="")
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class AutomationStep(Base):
+    __tablename__ = "automation_steps"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    run_id: Mapped[str] = mapped_column(String(36), ForeignKey("automation_runs.id"), index=True)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), index=True)
+    step_no: Mapped[int] = mapped_column(Integer, default=1)
+    step_id: Mapped[str] = mapped_column(String(32), default="s1")
+    action_type: Mapped[str] = mapped_column(String(64))
+    target_domain: Mapped[str] = mapped_column(String(255), default="")
+    input_redacted_json: Mapped[str] = mapped_column(Text, default="{}")
+    output_ref: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(32), default="pending")
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    duration_ms: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class AutomationApprovalRequest(Base):
+    __tablename__ = "automation_approval_requests"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    run_id: Mapped[str] = mapped_column(String(36), ForeignKey("automation_runs.id"), index=True)
+    step_id: Mapped[str] = mapped_column(String(32), default="s1")
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), index=True)
+    action: Mapped[str] = mapped_column(String(64))
+    destination: Mapped[str] = mapped_column(String(512))
+    summary: Mapped[str] = mapped_column(Text, default="")
+    fields_redacted_json: Mapped[str] = mapped_column(Text, default="[]")
+    attachments_json: Mapped[str] = mapped_column(Text, default="[]")
+    risk_tier: Mapped[str] = mapped_column(String(16), default="R2")
+    action_fingerprint: Mapped[str] = mapped_column(String(128), index=True)
+    status: Mapped[str] = mapped_column(String(32), default="pending")  # pending|approved|rejected|expired|consumed
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    decided_by: Mapped[str] = mapped_column(String(128), default="")
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    decision_comment: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class AutomationArtifact(Base):
+    __tablename__ = "automation_artifacts"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    run_id: Mapped[str] = mapped_column(String(36), ForeignKey("automation_runs.id"), index=True)
+    step_id: Mapped[str] = mapped_column(String(32), default="s1")
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), index=True)
+    artifact_type: Mapped[str] = mapped_column(String(32), default="extracted_json")  # screenshot|extracted_json|snapshot
+    object_key: Mapped[str] = mapped_column(String(512), default="")
+    sha256: Mapped[str] = mapped_column(String(128), default="")
+    sensitivity: Mapped[str] = mapped_column(String(32), default="internal")
+    metadata_json: Mapped[str] = mapped_column(Text, default="{}")
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class AutomationAuditEvent(Base):
+    __tablename__ = "automation_audit_events"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), index=True)
+    task_id: Mapped[str] = mapped_column(String(36), default="", index=True)
+    run_id: Mapped[str] = mapped_column(String(36), default="", index=True)
+    step_id: Mapped[str] = mapped_column(String(32), default="")
+    event_type: Mapped[str] = mapped_column(String(64))
+    domain: Mapped[str] = mapped_column(String(255), default="")
+    action: Mapped[str] = mapped_column(String(64), default="")
+    result: Mapped[str] = mapped_column(String(32), default="success")
+    duration_ms: Mapped[int] = mapped_column(Integer, default=0)
+    policy_decision: Mapped[str] = mapped_column(String(32), default="allow")
+    redaction_applied: Mapped[bool] = mapped_column(Boolean, default=True)
+    metadata_redacted_json: Mapped[str] = mapped_column(Text, default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class AutomationTemplate(Base):
+    __tablename__ = "automation_templates"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), index=True)
+    name: Mapped[str] = mapped_column(String(128))
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    mode: Mapped[str] = mapped_column(String(32), default="read_only")
+    allowed_domains_json: Mapped[str] = mapped_column(Text, default="[]")
+    inputs_json: Mapped[str] = mapped_column(Text, default="[]")
+    extract_schema: Mapped[str] = mapped_column(String(64), default="supplier_quote_v1")
+    plan_template_json: Mapped[str] = mapped_column(Text, default="{}")
+    limits_json: Mapped[str] = mapped_column(Text, default="{}")
+    schedule_cron: Mapped[str] = mapped_column(String(64), default="")
+    timezone: Mapped[str] = mapped_column(String(64), default="Asia/Kolkata")
+    schedule_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+# ---------------------------------------------------------------------------
+# Scheduling & Reminder Production Spec Entities (Occurrences, Follow-ups, Proposals)
+# ---------------------------------------------------------------------------
+
+
+class ReminderOccurrence(Base):
+    __tablename__ = "reminder_occurrences"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    reminder_id: Mapped[str] = mapped_column(String(36), ForeignKey("reminders.id"), index=True)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), index=True)
+    occurrence_key: Mapped[str] = mapped_column(String(128), index=True)
+    fire_at_utc: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    status: Mapped[str] = mapped_column(String(32), default="scheduled")  # scheduled|due|sent|snoozed|suppressed|completed|cancelled
+    snoozed_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    reminder: Mapped["Reminder"] = relationship(back_populates="occurrences")
+
+
+class NotificationDelivery(Base):
+    __tablename__ = "notification_deliveries"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    occurrence_id: Mapped[str] = mapped_column(String(36), ForeignKey("reminder_occurrences.id"), index=True)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), index=True)
+    channel: Mapped[str] = mapped_column(String(32), default="IN_APP")  # IN_APP|PUSH|EMAIL
+    idempotency_key: Mapped[str] = mapped_column(String(160), unique=True)
+    provider_message_id: Mapped[str] = mapped_column(String(128), default="")
+    status: Mapped[str] = mapped_column(String(32), default="sent")  # queued|sent|suppressed|failed
+    attempt_count: Mapped[int] = mapped_column(Integer, default=1)
+    error_code: Mapped[str] = mapped_column(String(64), default="")
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class FollowupRule(Base):
+    __tablename__ = "followup_rules"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), index=True)
+    title: Mapped[str] = mapped_column(String(255))
+    trigger_type: Mapped[str] = mapped_column(String(64), default="no_email_response")  # no_email_response|invite_unanswered|task_overdue|interview_completed|application_submitted|invoice_overdue
+    provider_ref: Mapped[str] = mapped_column(String(255), default="")
+    recipient: Mapped[str] = mapped_column(String(255), default="")
+    wait_business_days: Mapped[int] = mapped_column(Integer, default=3)
+    deadline_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    condition_json: Mapped[str] = mapped_column(Text, default="{}")
+    draft_message: Mapped[str] = mapped_column(Text, default="")
+    action_hash: Mapped[str] = mapped_column(String(128), default="")
+    status: Mapped[str] = mapped_column(String(32), default="waiting")  # waiting|reply_detected|draft_ready|approval_pending|sent|paused|cancelled
+    auto_reply_detected: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class SchedulingPreference(Base):
+    __tablename__ = "scheduling_preferences"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), unique=True, index=True)
+    timezone: Mapped[str] = mapped_column(String(64), default="Asia/Kolkata")
+    work_start: Mapped[str] = mapped_column(String(8), default="09:00")
+    work_end: Mapped[str] = mapped_column(String(8), default="18:00")
+    weekends_available: Mapped[bool] = mapped_column(Boolean, default=False)
+    quiet_hours_start: Mapped[str] = mapped_column(String(8), default="22:00")
+    quiet_hours_end: Mapped[str] = mapped_column(String(8), default="07:00")
+    no_meetings_before: Mapped[str] = mapped_column(String(8), default="10:00")
+    lunch_window_json: Mapped[str] = mapped_column(Text, default='{"start":"13:00","end":"14:00"}')
+    focus_blocks_json: Mapped[str] = mapped_column(Text, default='[{"start":"09:00","end":"11:00"}]')
+    max_meetings_per_day: Mapped[int] = mapped_column(Integer, default=3)
+    meeting_buffer_minutes: Mapped[int] = mapped_column(Integer, default=15)
+    holidays_json: Mapped[str] = mapped_column(Text, default="[]")
+    allow_auto_calendar_writes: Mapped[bool] = mapped_column(Boolean, default=False)
+    global_paused: Mapped[bool] = mapped_column(Boolean, default=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class CalendarEventProposal(Base):
+    __tablename__ = "calendar_event_proposals"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), index=True)
+    title: Mapped[str] = mapped_column(String(255))
+    starts_at_utc: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    ends_at_utc: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    timezone: Mapped[str] = mapped_column(String(64), default="Asia/Kolkata")
+    participants_json: Mapped[str] = mapped_column(Text, default="[]")
+    conflict_detected: Mapped[bool] = mapped_column(Boolean, default=False)
+    conflict_details: Mapped[str] = mapped_column(Text, default="")
+    action_hash: Mapped[str] = mapped_column(String(128), default="")
+    status: Mapped[str] = mapped_column(String(32), default="pending_approval")  # pending_approval|approved|rejected|cancelled
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class SchedulingAuditEvent(Base):
+    __tablename__ = "scheduling_audit_events"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), index=True)
+    actor: Mapped[str] = mapped_column(String(64), default="system")
+    action: Mapped[str] = mapped_column(String(64))
+    entity_type: Mapped[str] = mapped_column(String(64))
+    entity_id: Mapped[str] = mapped_column(String(36), index=True)
+    before_json: Mapped[str] = mapped_column(Text, default="{}")
+    after_json: Mapped[str] = mapped_column(Text, default="{}")
+    correlation_id: Mapped[str] = mapped_column(String(64), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+# ---------------------------------------------------------------------------
+# AI Insights & Proactive Assistance Production Spec Entities (v1.0)
+# ---------------------------------------------------------------------------
+
+
+class WorkSourceEvent(Base):
+    __tablename__ = "work_source_events"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), index=True)
+    source_type: Mapped[str] = mapped_column(String(32), default="manual")  # jira|github|calendar|manual|document
+    external_object_id: Mapped[str] = mapped_column(String(128), default="")
+    source_url: Mapped[str] = mapped_column(String(512), default="")
+    captured_by: Mapped[str] = mapped_column(String(32), default="user")  # connector|user|voice
+    verification_status: Mapped[str] = mapped_column(String(32), default="unverified")  # unverified|confirmed|rejected|inferred
+    content_hash: Mapped[str] = mapped_column(String(128), index=True)
+    normalized_payload_json: Mapped[str] = mapped_column(Text, default="{}")
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class WorkActivityRecord(Base):
+    __tablename__ = "work_activities"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), index=True)
+    source_event_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("work_source_events.id"), nullable=True)
+    project_ref: Mapped[str] = mapped_column(String(128), default="")
+    work_item_ref: Mapped[str] = mapped_column(String(128), default="")
+    summary: Mapped[str] = mapped_column(Text)
+    actions_json: Mapped[str] = mapped_column(Text, default="[]")
+    outcome: Mapped[str] = mapped_column(Text, default="")
+    blocker_text: Mapped[str] = mapped_column(Text, default="")
+    evidence_class: Mapped[str] = mapped_column(String(8), default="B")  # A|B|C|D|E
+    verification_status: Mapped[str] = mapped_column(String(32), default="unverified")  # unverified|confirmed|rejected
+    confidence: Mapped[float] = mapped_column(Float, default=0.85)
+    timezone: Mapped[str] = mapped_column(String(64), default="Asia/Kolkata")
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class WorkBlocker(Base):
+    __tablename__ = "work_blockers"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), index=True)
+    project_ref: Mapped[str] = mapped_column(String(128), default="")
+    title: Mapped[str] = mapped_column(String(255))
+    cause: Mapped[str] = mapped_column(Text, default="")
+    impact: Mapped[str] = mapped_column(Text, default="")
+    owner: Mapped[str] = mapped_column(String(128), default="unknown")
+    eta: Mapped[str] = mapped_column(String(64), default="unknown")
+    severity: Mapped[str] = mapped_column(String(16), default="medium")  # low|medium|high|critical
+    status: Mapped[str] = mapped_column(String(32), default="active")  # active|resolved|dismissed
+    evidence_ids_json: Mapped[str] = mapped_column(Text, default="[]")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class AchievementClaim(Base):
+    __tablename__ = "achievement_claims"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), index=True)
+    project_ref: Mapped[str] = mapped_column(String(128), default="")
+    title: Mapped[str] = mapped_column(String(255))
+    claim_text: Mapped[str] = mapped_column(Text)
+    claim_type: Mapped[str] = mapped_column(String(32), default="delivery")  # delivery|reliability|efficiency|quality|ownership|collaboration|learning|customer_impact
+    competency_tags_json: Mapped[str] = mapped_column(Text, default="[]")
+    evidence_ids_json: Mapped[str] = mapped_column(Text, default="[]")
+    impact_metric_json: Mapped[str] = mapped_column(Text, default="{}")
+    period_start: Mapped[str] = mapped_column(String(32), default="")
+    period_end: Mapped[str] = mapped_column(String(32), default="")
+    verification_status: Mapped[str] = mapped_column(String(32), default="needs_confirmation")  # draft|needs_confirmation|confirmed|disputed|rejected
+    grounding_warnings_json: Mapped[str] = mapped_column(Text, default="[]")
+    user_approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ProactiveInsightRecord(Base):
+    __tablename__ = "proactive_insights"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), index=True)
+    insight_type: Mapped[str] = mapped_column(String(32))  # blocker|deadline_risk|achievement_candidate|follow_up|pattern
+    title: Mapped[str] = mapped_column(String(255))
+    summary: Mapped[str] = mapped_column(Text)
+    why_it_matters: Mapped[str] = mapped_column(Text, default="")
+    evidence_ids_json: Mapped[str] = mapped_column(Text, default="[]")
+    confidence: Mapped[float] = mapped_column(Float, default=0.85)
+    severity: Mapped[str] = mapped_column(String(16), default="medium")
+    priority_score: Mapped[float] = mapped_column(Float, default=50.0)
+    recommended_action_json: Mapped[str] = mapped_column(Text, default="{}")
+    status: Mapped[str] = mapped_column(String(32), default="new")  # new|accepted|snoozed|dismissed|incorrect
+    dedupe_key: Mapped[str] = mapped_column(String(160), index=True)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class WorkReport(Base):
+    __tablename__ = "work_reports"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), index=True)
+    report_type: Mapped[str] = mapped_column(String(32), default="weekly")  # weekly|quarterly|annual
+    period_start: Mapped[str] = mapped_column(String(32))
+    period_end: Mapped[str] = mapped_column(String(32))
+    timezone: Mapped[str] = mapped_column(String(64), default="Asia/Kolkata")
+    status: Mapped[str] = mapped_column(String(32), default="draft")  # draft|confirmed
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    sections_json: Mapped[str] = mapped_column(Text, default="[]")
+    data_quality_json: Mapped[str] = mapped_column(Text, default="{}")
+    model_version: Mapped[str] = mapped_column(String(64), default="deterministic-evidence-v1")
+    prompt_version: Mapped[str] = mapped_column(String(64), default="weekly-summary-v1")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+# ---------------------------------------------------------------------------
+# Desktop Perception, Native Control & Browser Extension Active-Tab Bridge
+# ---------------------------------------------------------------------------
+
+
+class DesktopActionApproval(Base):
+    __tablename__ = "desktop_action_approvals"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), index=True)
+    action: Mapped[str] = mapped_column(String(32))  # click|invoke|set_value|focus|type_text|scroll
+    window_title: Mapped[str] = mapped_column(String(255), default="")
+    process_name: Mapped[str] = mapped_column(String(128), default="")
+    target_name: Mapped[str] = mapped_column(String(255), default="")
+    target_role: Mapped[str] = mapped_column(String(64), default="control")
+    target_source: Mapped[str] = mapped_column(String(32), default="accessibility")  # accessibility|ocr|vision
+    bounds_json: Mapped[str] = mapped_column(Text, default="[0, 0, 0, 0]")
+    value_masked: Mapped[str] = mapped_column(String(255), default="")
+    payload_json: Mapped[str] = mapped_column(Text, default="{}")
+    action_fingerprint: Mapped[str] = mapped_column(String(128), index=True)
+    status: Mapped[str] = mapped_column(String(32), default="pending")  # pending|consumed|rejected|cancelled|failed
+    after_state_json: Mapped[str] = mapped_column(Text, default="{}")
+    error_code: Mapped[str] = mapped_column(String(64), default="")
+    error_message: Mapped[str] = mapped_column(Text, default="")
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class DesktopAuditEvent(Base):
+    __tablename__ = "desktop_audit_events"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), index=True)
+    event_type: Mapped[str] = mapped_column(String(64))
+    app_name: Mapped[str] = mapped_column(String(128), default="")
+    window_title: Mapped[str] = mapped_column(String(255), default="")
+    action: Mapped[str] = mapped_column(String(64), default="")
+    policy_decision: Mapped[str] = mapped_column(String(32), default="allow")  # allow|ask|block
+    result: Mapped[str] = mapped_column(String(32), default="success")
+    target_source: Mapped[str] = mapped_column(String(32), default="")
+    redaction_applied: Mapped[bool] = mapped_column(Boolean, default=True)
+    metadata_redacted_json: Mapped[str] = mapped_column(Text, default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class BrowserExtensionTabSnapshot(Base):
+    __tablename__ = "browser_extension_tab_snapshots"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), index=True)
+    browser_name: Mapped[str] = mapped_column(String(64), default="ego_lite")
+    tab_url: Mapped[str] = mapped_column(String(1024))
+    domain: Mapped[str] = mapped_column(String(255), default="")
+    title: Mapped[str] = mapped_column(String(255), default="")
+    selected_text: Mapped[str] = mapped_column(Text, default="")
+    controls_json: Mapped[str] = mapped_column(Text, default="[]")
+    tabs_json: Mapped[str] = mapped_column(Text, default="[]")
+    captured_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ExtensionCommand(Base):
+    __tablename__ = "extension_commands"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), index=True)
+    command_type: Mapped[str] = mapped_column(String(64), default="open_url")
+    payload_json: Mapped[str] = mapped_column(Text, default="{}")
+    status: Mapped[str] = mapped_column(String(32), default="pending", index=True)
+    result_json: Mapped[str] = mapped_column(Text, default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

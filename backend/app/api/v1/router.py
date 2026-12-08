@@ -25,6 +25,22 @@ from app.modules.automation.service import (
     list_automation_logs,
     run_or_queue_automation,
 )
+from app.modules.automation.supervisor import (
+    create_automation_task,
+    create_template,
+    decide_automation_approval,
+    generate_typed_plan,
+    get_run_detail,
+    grant_domain_permission,
+    list_audit_events,
+    list_automation_tasks,
+    list_domain_permissions,
+    list_runs_for_user,
+    list_templates,
+    revoke_domain_permission,
+    start_automation_run,
+    update_run_control,
+)
 from app.modules.career.service import (
     analyse_resume_version,
     create_job_description,
@@ -35,6 +51,32 @@ from app.modules.career.service import (
     match_resume_to_jd,
     propose_tailoring,
     run_company_prep,
+)
+from app.modules.desktop.service import (
+    capture_and_ocr_safe,
+    capture_screen_safe,
+    complete_extension_command,
+    decide_desktop_action,
+    enqueue_extension_command,
+    find_control_safe,
+    get_active_window_safe,
+    get_desktop_capabilities_summary,
+    get_extension_active_tab,
+    get_synced_extension_tabs,
+    inspect_controls_safe,
+    is_emergency_stopped,
+    list_desktop_approvals,
+    list_desktop_audit,
+    list_extension_commands,
+    list_windows_safe,
+    open_app_safe,
+    poll_next_extension_command,
+    propose_desktop_action,
+    resume_desktop_automation,
+    save_extension_active_tab,
+    save_extension_tabs_sync,
+    switch_window_safe,
+    trigger_emergency_stop,
 )
 from app.modules.diagnostics.service import (
     diagnose_issue,
@@ -48,6 +90,23 @@ from app.modules.documents.service import (
     process_document_upload,
     search_documents,
     toggle_action_item,
+)
+from app.modules.insights.copilot import (
+    capture_work_activity,
+    compute_and_list_ranked_insights,
+    confirm_work_report,
+    create_claim,
+    generate_work_report,
+    get_work_report,
+    list_blockers,
+    list_claims,
+    list_work_activities,
+    list_work_reports,
+    render_report_docx,
+    submit_insight_feedback,
+    update_blocker,
+    update_claim,
+    update_work_activity,
 )
 from app.modules.insights.service import generate_insights
 from app.modules.integrations.google_mcp import (
@@ -73,9 +132,19 @@ from app.modules.language.service import (
     update_voice_preference,
 )
 from app.modules.learning.service import (
+    approve_or_update_roadmap,
     create_learning_goal,
+    delete_learning_goal,
+    discover_learning_resources,
+    explain_topic_for_user,
+    generate_hands_on_lab,
+    get_learning_companion_brief,
+    get_learning_goal,
+    get_or_create_learner_profile,
     list_learning_goals,
     log_learning_progress,
+    record_learning_checkpoint,
+    update_learner_profile,
 )
 from app.modules.mcp.server import dispatch_mcp_tool, list_mira_mcp_tools
 from app.modules.memory.governance import (
@@ -119,6 +188,20 @@ from app.modules.productivity.planner import (
     stop_focus_session,
     toggle_block_lock,
 )
+from app.modules.projects.delivery_copilot import (
+    answer_delivery_question,
+    compute_project_intelligence,
+    decide_task_assignment,
+    generate_audience_update,
+    generate_technical_doc,
+    ingest_github_event,
+    list_audit_logs,
+    list_team_members,
+    recommend_task_assignment,
+    run_code_assistance,
+    sync_local_git_activity,
+    upsert_team_member,
+)
 from app.modules.projects.service import (
     add_milestone,
     create_project,
@@ -127,6 +210,20 @@ from app.modules.projects.service import (
     toggle_milestone,
 )
 from app.modules.registry import PRD_MODULES
+from app.modules.reminders.copilot import (
+    create_event_proposal,
+    create_followup_rule,
+    decide_scheduling_approval,
+    evaluate_followup_rule,
+    find_availability_slots,
+    get_or_create_scheduling_preference,
+    get_scheduling_metrics_and_deliveries,
+    interpret_schedule_request,
+    list_scheduling_approvals,
+    snooze_reminder,
+    update_reminder_fields,
+    update_scheduling_preference,
+)
 from app.modules.reminders.service import (
     complete_reminder,
     create_reminder,
@@ -141,14 +238,26 @@ from app.modules.speech.tts import TTSRouter
 from app.modules.tasks.service import complete_task, create_task, list_tasks, update_task_state
 from app.orchestrator.orchestrator import MiraOrchestrator
 from app.schemas.api import (
+    AchievementClaimCreate,
+    AchievementClaimOut,
+    AchievementClaimPatch,
     ActivityCreate,
     ActivityEventOut,
     ActivityOut,
     ActivitySummaryOut,
+    ApprovalDecisionRequest,
+    AssignmentDecisionRequest,
+    AssignmentRecommendationOut,
+    AssistantInterpretRequest,
+    AudienceStatusRequest,
     AuthResponse,
+    AutomationAuditEventOut,
     AutomationConfirmRequest,
     AutomationLogOut,
     AutomationRequest,
+    AutomationTemplateCreate,
+    AutomationTemplateOut,
+    AvailabilityRequest,
     BlockLockRequest,
     CandidateProfileOut,
     CandidateProfilePatch,
@@ -157,6 +266,7 @@ from app.schemas.api import (
     ChangeDecisionRequest,
     ChatRequest,
     ChatResponse,
+    CodeAssistRequest,
     CompanyPrepRequest,
     ConflictResolveRequest,
     ConsentOut,
@@ -167,15 +277,42 @@ from app.schemas.api import (
     ConversationMessageOut,
     ConversationOut,
     DailyPlanOut,
+    DeliveryAuditLogOut,
+    DeliveryQuestionRequest,
+    DesktopActionApprovalOut,
+    DesktopActionDecisionRequest,
+    DesktopActionProposeRequest,
+    DesktopAuditEventOut,
+    DesktopCaptureRequest,
+    DesktopFindControlRequest,
+    DesktopOpenAppRequest,
+    DesktopWindowSwitchRequest,
     DiagnosticsInspectRequest,
     DiagnosticsReadRequest,
     DiagnosticsSearchRequest,
     DocumentOut,
+    DomainPermissionCreate,
+    DomainPermissionOut,
     EpisodeOut,
+    EventProposalCreate,
+    EventProposalOut,
+    ExtensionActiveTabIn,
+    ExtensionActiveTabOut,
+    ExtensionCommandCompleteIn,
+    ExtensionCommandIn,
+    ExtensionCommandOut,
+    ExtensionTabItem,
+    ExtensionTabsListOut,
+    ExtensionTabsSyncIn,
     FocusSessionOut,
     FocusStartRequest,
+    FollowupEvaluateRequest,
+    FollowupRuleCreate,
+    FollowupRuleOut,
+    GitHubEventIngestRequest,
     GoogleLocalConnectRequest,
     InferenceTraceOut,
+    InsightFeedbackRequest,
     InsightsOut,
     IntegrationConnectionOut,
     InterviewAnswerSubmit,
@@ -185,9 +322,16 @@ from app.schemas.api import (
     JDOut,
     KnowledgeClaimOut,
     KnowledgeSourceOut,
+    LearnerProfileOut,
+    LearnerProfileUpdate,
+    LearningCheckpointRequest,
+    LearningExplainRequest,
     LearningGoalCreate,
     LearningGoalOut,
+    LearningLabRequest,
     LearningProgressCreate,
+    LearningResearchRequest,
+    LearningResourceOut,
     LoginRequest,
     MatchOut,
     MatchRequest,
@@ -211,25 +355,39 @@ from app.schemas.api import (
     PreferenceOut,
     PreferenceUpsert,
     PrivacyDeleteRequest,
+    ProactiveInsightOut,
     ProjectCreate,
     ProjectOut,
     ProjectStateOut,
     RegisterRequest,
     ReminderCreate,
     ReminderOut,
+    ReminderSnoozeRequest,
+    ReminderUpdateRequest,
+    ReportGenerateRequest,
     ResearchJobCreateRequest,
     ResearchJobDetailOut,
     ResearchJobOut,
     ResumeChangeOut,
     ResumeImportTextRequest,
     ResumeVersionOut,
+    RoadmapApproveRequest,
     RoutineConfirmRequest,
     RoutineOut,
+    SchedulingApprovalDecision,
+    SchedulingPreferenceOut,
+    SchedulingPreferenceUpdate,
+    SupervisedRunCreate,
+    SupervisedTaskCreate,
+    SupervisedTaskOut,
     TailorRequest,
     TaskCreate,
     TaskOut,
     TaskPatchRequest,
     TaskScopePatchRequest,
+    TeamMemberOut,
+    TeamMemberUpsert,
+    TechDocGenerateRequest,
     TurnOut,
     UserOut,
     VoiceHealthOut,
@@ -239,7 +397,13 @@ from app.schemas.api import (
     VoiceSessionResponse,
     VoiceTokenRequest,
     VoiceTokenResponse,
+    WorkActivityCreateRequest,
+    WorkActivityOut,
+    WorkActivityPatchRequest,
+    WorkBlockerOut,
+    WorkBlockerPatchRequest,
     WorkingContextOut,
+    WorkReportOut,
 )
 
 router = APIRouter(prefix="/api/v1")
@@ -257,6 +421,27 @@ async def health_check() -> dict[str, object]:
         "gemini_configured": settings.gemini_configured,
         "livekit_configured": settings.livekit_configured,
         "database_backend": get_active_database_backend(),
+    }
+
+
+@router.get("/shell/state")
+async def get_desktop_shell_state(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict[str, object]:
+    """Companion snapshot for the Tauri overlay. Safe to poll; does not capture the screen."""
+    stopped, reason = is_emergency_stopped(user.id)
+    rows = await list_desktop_approvals(db, user.id, limit=20)
+    pending = sum(1 for r in rows if r.status == "pending")
+    overlay_state = "WAITING_FOR_APPROVAL" if pending else ("INTERRUPTED" if stopped else "IDLE")
+    return {
+        "ok": True,
+        "backend": "RUNNING",
+        "emergency_stopped": stopped,
+        "emergency_stop_reason": reason,
+        "pending_approvals": pending,
+        "overlay_state": overlay_state,
+        "shell_offline_safe": True,
     }
 
 
@@ -719,6 +904,44 @@ async def get_skill_progress_endpoint(
 # ---------------------------------------------------------------------------
 
 
+@router.get("/learning/profile", response_model=LearnerProfileOut)
+async def get_learner_profile_endpoint(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> LearnerProfileOut:
+    prof = await get_or_create_learner_profile(db, user.id)
+    return LearnerProfileOut.model_validate(prof)
+
+
+@router.put("/learning/profile", response_model=LearnerProfileOut)
+async def update_learner_profile_endpoint(
+    payload: LearnerProfileUpdate,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> LearnerProfileOut:
+    prof = await update_learner_profile(
+        db,
+        user.id,
+        role=payload.role,
+        experience_years=payload.experience_years,
+        primary_tools=payload.primary_tools,
+        preferred_style=payload.preferred_style,
+        daily_study_minutes=payload.daily_study_minutes,
+        cost_preference=payload.cost_preference,
+        quiet_hours=payload.quiet_hours,
+        consent_calendar=payload.consent_calendar,
+    )
+    return LearnerProfileOut.model_validate(prof)
+
+
+@router.get("/learning/companion")
+async def get_learning_companion_endpoint(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict[str, object]:
+    return await get_learning_companion_brief(db, user.id)
+
+
 @router.get("/learning/goals", response_model=list[LearningGoalOut])
 async def get_learning_goals(
     db: AsyncSession = Depends(get_db),
@@ -735,8 +958,118 @@ async def create_goal(
     user: User = Depends(get_current_user),
 ) -> LearningGoalOut:
     goal = await create_learning_goal(
-        db, user.id, topic=payload.topic, target_days=payload.target_days
+        db,
+        user.id,
+        topic=payload.topic,
+        target_days=payload.target_days,
+        target_outcome=payload.target_outcome,
+        current_level=payload.current_level,
+        daily_minutes=payload.daily_minutes,
+        cost_preference=payload.cost_preference,
+        include_live_search=payload.include_live_search,
     )
+    return LearningGoalOut.model_validate(goal)
+
+
+@router.post("/learning/goals/{goal_id}/approve", response_model=LearningGoalOut)
+async def approve_goal_roadmap_endpoint(
+    goal_id: str,
+    payload: RoadmapApproveRequest,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> LearningGoalOut:
+    goal = await approve_or_update_roadmap(
+        db,
+        user.id,
+        goal_id=goal_id,
+        approved=payload.approved,
+        target_days=payload.target_days,
+        reminder_enabled=payload.reminder_enabled,
+    )
+    if goal is None:
+        raise HTTPException(status_code=404, detail="Learning goal not found")
+    return LearningGoalOut.model_validate(goal)
+
+
+@router.get("/learning/goals/{goal_id}/resources", response_model=list[LearningResourceOut])
+async def list_goal_resources_endpoint(
+    goal_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> list[LearningResourceOut]:
+    goal = await get_learning_goal(db, user.id, goal_id)
+    if goal is None:
+        raise HTTPException(status_code=404, detail="Learning goal not found")
+    return [LearningResourceOut.model_validate(r) for r in goal.resources]
+
+
+@router.post("/learning/goals/{goal_id}/research", response_model=list[LearningResourceOut])
+async def research_goal_resources_endpoint(
+    goal_id: str,
+    payload: LearningResearchRequest,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> list[LearningResourceOut]:
+    items = await discover_learning_resources(
+        db, user.id, goal_id=goal_id, include_live_search=payload.include_live_search
+    )
+    if not items and (await get_learning_goal(db, user.id, goal_id)) is None:
+        raise HTTPException(status_code=404, detail="Learning goal not found")
+    return [LearningResourceOut.model_validate(r) for r in items]
+
+
+@router.post("/learning/goals/{goal_id}/explain")
+async def explain_goal_concept_endpoint(
+    goal_id: str,
+    payload: LearningExplainRequest,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict[str, object]:
+    res = await explain_topic_for_user(
+        db, user.id, goal_id=goal_id, concept=payload.concept, depth=payload.depth
+    )
+    if res is None:
+        raise HTTPException(status_code=404, detail="Learning goal not found")
+    return res
+
+
+@router.post("/learning/goals/{goal_id}/lab")
+async def generate_goal_lab_endpoint(
+    goal_id: str,
+    payload: LearningLabRequest,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict[str, object]:
+    res = await generate_hands_on_lab(
+        db, user.id, goal_id=goal_id, focus_topic=payload.focus_topic
+    )
+    if res is None:
+        raise HTTPException(status_code=404, detail="Learning goal not found")
+    return res
+
+
+@router.post("/learning/goals/{goal_id}/checkpoint", response_model=LearningGoalOut)
+async def checkpoint_goal_endpoint(
+    goal_id: str,
+    payload: LearningCheckpointRequest,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> LearningGoalOut:
+    goal = await record_learning_checkpoint(
+        db,
+        user.id,
+        goal_id=goal_id,
+        note=payload.note,
+        milestone_step=payload.milestone_step,
+        evidence_type=payload.evidence_type,
+        minutes_spent=payload.minutes_spent,
+        progress_delta=payload.progress_delta,
+        next_step=payload.next_step,
+        blocker_note=payload.blocker_note,
+        schedule_friendly_reminder=payload.schedule_friendly_reminder,
+    )
+    if goal is None:
+        raise HTTPException(status_code=404, detail="Learning goal not found")
     return LearningGoalOut.model_validate(goal)
 
 
@@ -758,6 +1091,18 @@ async def add_goal_progress(
     if goal is None:
         raise HTTPException(status_code=404, detail="Learning goal not found")
     return LearningGoalOut.model_validate(goal)
+
+
+@router.delete("/learning/goals/{goal_id}")
+async def delete_goal_endpoint(
+    goal_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict[str, bool]:
+    ok = await delete_learning_goal(db, user.id, goal_id=goal_id)
+    if not ok:
+        raise HTTPException(status_code=404, detail="Learning goal not found")
+    return {"deleted": True}
 
 
 # ---------------------------------------------------------------------------
@@ -788,8 +1133,193 @@ async def create_new_project(
         objectives=payload.objectives,
         tech_notes=payload.tech_notes,
         github_repo=payload.github_repo,
+        business_outcome=payload.business_outcome,
+        sprint_name=payload.sprint_name,
+        start_date=payload.start_date,
+        deadline=payload.deadline,
+        budget_notes=payload.budget_notes,
+        epics=payload.epics,
     )
     return ProjectOut.model_validate(proj)
+
+
+@router.get("/projects/team", response_model=list[TeamMemberOut])
+async def get_delivery_team(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> list[TeamMemberOut]:
+    rows = await list_team_members(db, user.id)
+    return [TeamMemberOut.model_validate(r) for r in rows]
+
+
+@router.put("/projects/team", response_model=TeamMemberOut)
+async def upsert_delivery_team_member(
+    payload: TeamMemberUpsert,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> TeamMemberOut:
+    row = await upsert_team_member(
+        db,
+        user.id,
+        name=payload.name,
+        role=payload.role,
+        skills=payload.skills,
+        experience_level=payload.experience_level,
+        sprint_capacity_hours=payload.sprint_capacity_hours,
+        assigned_hours=payload.assigned_hours,
+        availability_status=payload.availability_status,
+        domain_tags=payload.domain_tags,
+        github_username=payload.github_username,
+    )
+    return TeamMemberOut.model_validate(row)
+
+
+@router.get("/projects/{project_id}/intelligence")
+async def get_project_intelligence_endpoint(
+    project_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict[str, object]:
+    intel = await compute_project_intelligence(db, user.id, project_id)
+    if intel is None:
+        raise HTTPException(status_code=404, detail="Project not found")
+    return intel
+
+
+@router.post(
+    "/projects/{project_id}/tasks/{task_id}/recommend-assignee",
+    response_model=AssignmentRecommendationOut,
+)
+async def recommend_project_assignee_endpoint(
+    project_id: str,
+    task_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> AssignmentRecommendationOut:
+    rec = await recommend_task_assignment(db, user.id, project_id, task_id)
+    if rec is None:
+        raise HTTPException(status_code=404, detail="Project, task, or available team member not found")
+    return AssignmentRecommendationOut.model_validate(rec)
+
+
+@router.post(
+    "/projects/recommendations/{recommendation_id}/decide",
+    response_model=AssignmentRecommendationOut,
+)
+async def decide_project_assignee_endpoint(
+    recommendation_id: str,
+    payload: AssignmentDecisionRequest,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> AssignmentRecommendationOut:
+    rec = await decide_task_assignment(
+        db,
+        user.id,
+        recommendation_id,
+        approved=payload.approved,
+        override_assignee=payload.override_assignee,
+        decided_by=user.full_name or user.email,
+    )
+    if rec is None:
+        raise HTTPException(status_code=404, detail="Recommendation not found")
+    return AssignmentRecommendationOut.model_validate(rec)
+
+
+@router.post("/projects/{project_id}/github/events")
+async def ingest_project_github_event_endpoint(
+    project_id: str,
+    payload: GitHubEventIngestRequest,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict[str, object]:
+    res = await ingest_github_event(
+        db,
+        user.id,
+        project_id,
+        event_type=payload.event_type,
+        payload=payload.model_dump(),
+    )
+    if res is None:
+        raise HTTPException(status_code=404, detail="Project not found")
+    return res
+
+
+@router.post("/projects/{project_id}/github/sync-local")
+async def sync_project_local_git_endpoint(
+    project_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict[str, object]:
+    res = await sync_local_git_activity(db, user.id, project_id)
+    if res is None:
+        raise HTTPException(status_code=404, detail="Project not found")
+    return res
+
+
+@router.post("/projects/{project_id}/status-update")
+async def generate_project_status_update_endpoint(
+    project_id: str,
+    payload: AudienceStatusRequest,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict[str, object]:
+    res = await generate_audience_update(db, user.id, project_id, audience=payload.audience)
+    if res is None:
+        raise HTTPException(status_code=404, detail="Project not found")
+    return res
+
+
+@router.post("/projects/{project_id}/docs/generate")
+async def generate_project_tech_doc_endpoint(
+    project_id: str,
+    payload: TechDocGenerateRequest,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict[str, object]:
+    res = await generate_technical_doc(
+        db, user.id, project_id, doc_type=payload.doc_type, focus_query=payload.focus_query
+    )
+    if res is None:
+        raise HTTPException(status_code=404, detail="Project not found")
+    return res
+
+
+@router.post("/projects/{project_id}/code-assist")
+async def project_code_assist_endpoint(
+    project_id: str,
+    payload: CodeAssistRequest,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict[str, object]:
+    res = await run_code_assistance(
+        db, user.id, project_id, mode=payload.mode, prompt=payload.prompt, file_path=payload.file_path
+    )
+    if res is None:
+        raise HTTPException(status_code=404, detail="Project not found")
+    return res
+
+
+@router.post("/projects/{project_id}/ask")
+async def ask_project_delivery_copilot_endpoint(
+    project_id: str,
+    payload: DeliveryQuestionRequest,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict[str, object]:
+    res = await answer_delivery_question(db, user.id, project_id, question=payload.question)
+    if res is None:
+        raise HTTPException(status_code=404, detail="Project not found")
+    return res
+
+
+@router.get("/projects/{project_id}/audit", response_model=list[DeliveryAuditLogOut])
+async def get_project_delivery_audit_endpoint(
+    project_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> list[DeliveryAuditLogOut]:
+    rows = await list_audit_logs(db, user.id, project_id)
+    return [DeliveryAuditLogOut.model_validate(r) for r in rows]
 
 
 @router.post("/projects/{project_id}/milestones", response_model=ProjectOut, status_code=201)
@@ -849,6 +1379,10 @@ async def create_new_task(
         deadline_at=payload.deadline_at,
         is_hard_deadline=payload.is_hard_deadline,
         depends_on_task_id=payload.depends_on_task_id,
+        ticket_key=payload.ticket_key,
+        task_type=payload.task_type,
+        required_skills=payload.required_skills,
+        assignee_name=payload.assignee_name,
     )
     return TaskOut.model_validate(task)
 
@@ -1007,6 +1541,529 @@ async def confirm_automation_endpoint(
     return AutomationLogOut.model_validate(log)
 
 
+@router.get("/automation/permissions/domains", response_model=list[DomainPermissionOut])
+async def get_domain_permissions_endpoint(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> list[DomainPermissionOut]:
+    rows = await list_domain_permissions(db, user.id)
+    return [DomainPermissionOut.model_validate(r) for r in rows]
+
+
+@router.put("/automation/permissions/domains", response_model=DomainPermissionOut)
+async def put_domain_permission_endpoint(
+    payload: DomainPermissionCreate,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> DomainPermissionOut:
+    row = await grant_domain_permission(
+        db,
+        user.id,
+        domain=payload.domain,
+        permission_level=payload.permission_level,
+        days_valid=payload.days_valid,
+    )
+    return DomainPermissionOut.model_validate(row)
+
+
+@router.delete("/automation/permissions/domains/{permission_id}")
+async def delete_domain_permission_endpoint(
+    permission_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict[str, bool]:
+    ok = await revoke_domain_permission(db, user.id, permission_id)
+    if not ok:
+        raise HTTPException(status_code=404, detail="Domain permission not found")
+    return {"revoked": True}
+
+
+@router.get("/automation/tasks", response_model=list[SupervisedTaskOut])
+async def list_supervised_tasks_endpoint(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> list[SupervisedTaskOut]:
+    rows = await list_automation_tasks(db, user.id)
+    return [SupervisedTaskOut.model_validate(r) for r in rows]
+
+
+@router.post("/automation/tasks", response_model=SupervisedTaskOut, status_code=201)
+async def create_supervised_task_endpoint(
+    payload: SupervisedTaskCreate,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> SupervisedTaskOut:
+    row = await create_automation_task(
+        db,
+        user.id,
+        title=payload.title,
+        instruction=payload.instruction,
+        mode=payload.mode,
+        domains=payload.domains,
+        output_schema=payload.output_schema,
+        limits=payload.limits,
+    )
+    return SupervisedTaskOut.model_validate(row)
+
+
+@router.post("/automation/tasks/{task_id}/plan")
+async def generate_supervised_plan_endpoint(
+    task_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict[str, object]:
+    res = await generate_typed_plan(db, user.id, task_id)
+    if res is None:
+        raise HTTPException(status_code=404, detail="Automation task not found")
+    return res
+
+
+@router.post("/automation/tasks/{task_id}/runs")
+async def start_supervised_run_endpoint(
+    task_id: str,
+    payload: SupervisedRunCreate,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict[str, object]:
+    try:
+        res = await start_automation_run(db, user.id, task_id, idempotency_key=payload.idempotency_key)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if res is None:
+        raise HTTPException(status_code=404, detail="Automation task not found")
+    return res
+
+
+@router.get("/automation/runs")
+async def list_supervised_runs_endpoint(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> list[dict[str, object]]:
+    runs = await list_runs_for_user(db, user.id)
+    return [
+        {
+            "run_id": r.id,
+            "task_id": r.task_id,
+            "status": r.status,
+            "current_step": r.current_step,
+            "report_summary": r.report_summary,
+            "created_at": r.created_at.isoformat(),
+        }
+        for r in runs
+    ]
+
+
+@router.get("/automation/runs/{run_id}")
+async def get_supervised_run_endpoint(
+    run_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict[str, object]:
+    res = await get_run_detail(db, user.id, run_id)
+    if res is None:
+        raise HTTPException(status_code=404, detail="Automation run not found")
+    return res
+
+
+@router.get("/automation/runs/{run_id}/events")
+async def get_supervised_run_events_endpoint(
+    run_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> list[dict[str, object]]:
+    res = await get_run_detail(db, user.id, run_id)
+    if res is None:
+        raise HTTPException(status_code=404, detail="Automation run not found")
+    return list(res["events"])  # type: ignore[arg-type]
+
+
+@router.get("/automation/runs/{run_id}/artifacts")
+async def get_supervised_run_artifacts_endpoint(
+    run_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> list[dict[str, object]]:
+    res = await get_run_detail(db, user.id, run_id)
+    if res is None:
+        raise HTTPException(status_code=404, detail="Automation run not found")
+    return list(res["artifacts"])  # type: ignore[arg-type]
+
+
+@router.post("/automation/approvals/{approval_id}/decision")
+async def decide_supervised_approval_endpoint(
+    approval_id: str,
+    payload: ApprovalDecisionRequest,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict[str, object]:
+    try:
+        return await decide_automation_approval(
+            db,
+            user.id,
+            approval_id,
+            decision=payload.decision,
+            action_fingerprint=payload.action_fingerprint,
+            comment=payload.comment,
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/automation/runs/{run_id}/{control_action}")
+async def control_supervised_run_endpoint(
+    run_id: str,
+    control_action: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict[str, object]:
+    if control_action not in {"pause", "resume", "cancel"}:
+        raise HTTPException(status_code=400, detail="Unsupported control action")
+    res = await update_run_control(db, user.id, run_id, control_action)
+    if res is None:
+        raise HTTPException(status_code=404, detail="Automation run not found")
+    return res
+
+
+@router.get("/automation/templates", response_model=list[AutomationTemplateOut])
+async def list_automation_templates_endpoint(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> list[AutomationTemplateOut]:
+    rows = await list_templates(db, user.id)
+    return [AutomationTemplateOut.model_validate(r) for r in rows]
+
+
+@router.post("/automation/templates", response_model=AutomationTemplateOut, status_code=201)
+async def create_automation_template_endpoint(
+    payload: AutomationTemplateCreate,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> AutomationTemplateOut:
+    try:
+        row = await create_template(
+            db,
+            user.id,
+            name=payload.name,
+            mode=payload.mode,
+            allowed_domains=payload.allowed_domains,
+            extract_schema=payload.extract_schema,
+            schedule_cron=payload.schedule_cron,
+            timezone=payload.timezone,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return AutomationTemplateOut.model_validate(row)
+
+
+@router.get("/automation/audit", response_model=list[AutomationAuditEventOut])
+async def list_automation_audit_endpoint(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> list[AutomationAuditEventOut]:
+    rows = await list_audit_events(db, user.id)
+    return [AutomationAuditEventOut.model_validate(r) for r in rows]
+
+
+@router.post("/automation/extension/active-tab", response_model=ExtensionActiveTabOut, status_code=201)
+async def report_extension_active_tab_endpoint(
+    payload: ExtensionActiveTabIn,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> ExtensionActiveTabOut:
+    row = await save_extension_active_tab(
+        db,
+        user.id,
+        tab_url=payload.tab_url,
+        title=payload.title,
+        selected_text=payload.selected_text,
+        controls=payload.controls,
+        browser_name=payload.browser_name,
+    )
+    return ExtensionActiveTabOut.model_validate(row)
+
+
+@router.get("/automation/extension/active-tab", response_model=ExtensionActiveTabOut | None)
+async def get_extension_active_tab_endpoint(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> ExtensionActiveTabOut | None:
+    row = await get_extension_active_tab(db, user.id)
+    return ExtensionActiveTabOut.model_validate(row) if row is not None else None
+
+
+@router.post("/automation/extension/tabs-sync", response_model=ExtensionActiveTabOut, status_code=201)
+async def sync_extension_tabs_endpoint(
+    payload: ExtensionTabsSyncIn,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> ExtensionActiveTabOut:
+    row = await save_extension_tabs_sync(
+        db,
+        user.id,
+        browser_name=payload.browser_name,
+        active_tab_url=payload.active_tab_url,
+        active_title=payload.active_title,
+        selected_text=payload.selected_text,
+        controls=payload.controls,
+        tabs=[t.model_dump() for t in payload.tabs],
+    )
+    return ExtensionActiveTabOut.model_validate(row)
+
+
+@router.get("/automation/extension/tabs", response_model=ExtensionTabsListOut)
+async def list_extension_tabs_endpoint(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> ExtensionTabsListOut:
+    data = await get_synced_extension_tabs(db, user.id)
+    snap = data["active_snapshot"]
+    return ExtensionTabsListOut(
+        active_snapshot=ExtensionActiveTabOut.model_validate(snap) if snap is not None else None,
+        tabs=[ExtensionTabItem(**t) for t in data["tabs"] if t.get("url")],
+    )
+
+
+def _ext_cmd_out(row: object) -> ExtensionCommandOut:
+    return ExtensionCommandOut(
+        id=row.id,  # type: ignore[attr-defined]
+        command_type=row.command_type,  # type: ignore[attr-defined]
+        payload=json.loads(row.payload_json or "{}"),  # type: ignore[attr-defined]
+        status=row.status,  # type: ignore[attr-defined]
+        result=json.loads(row.result_json or "{}"),  # type: ignore[attr-defined]
+        created_at=row.created_at,  # type: ignore[attr-defined]
+        completed_at=row.completed_at,  # type: ignore[attr-defined]
+    )
+
+
+@router.post("/automation/extension/commands", response_model=ExtensionCommandOut, status_code=201)
+async def enqueue_extension_command_endpoint(
+    payload: ExtensionCommandIn,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> ExtensionCommandOut:
+    try:
+        row = await enqueue_extension_command(
+            db,
+            user.id,
+            command_type=payload.command_type,
+            payload=payload.payload,
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    return _ext_cmd_out(row)
+
+
+@router.get("/automation/extension/commands", response_model=list[ExtensionCommandOut])
+async def list_extension_commands_endpoint(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> list[ExtensionCommandOut]:
+    rows = await list_extension_commands(db, user.id)
+    return [_ext_cmd_out(r) for r in rows]
+
+
+@router.get("/automation/extension/commands/next", response_model=ExtensionCommandOut | None)
+async def poll_next_extension_command_endpoint(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> ExtensionCommandOut | None:
+    row = await poll_next_extension_command(db, user.id)
+    return _ext_cmd_out(row) if row is not None else None
+
+
+@router.post("/automation/extension/commands/{command_id}/complete", response_model=ExtensionCommandOut)
+async def complete_extension_command_endpoint(
+    command_id: str,
+    payload: ExtensionCommandCompleteIn,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> ExtensionCommandOut:
+    try:
+        row = await complete_extension_command(
+            db,
+            user.id,
+            command_id=command_id,
+            ok=payload.ok,
+            result=payload.result,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return _ext_cmd_out(row)
+
+
+@router.get("/desktop/capabilities")
+async def get_desktop_capabilities_endpoint(
+    user: User = Depends(get_current_user),
+) -> dict[str, object]:
+    return get_desktop_capabilities_summary(user.id)
+
+
+@router.get("/desktop/windows")
+async def list_desktop_windows_endpoint(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> list[dict[str, object]]:
+    return await list_windows_safe(db, user.id)
+
+
+@router.get("/desktop/active-window")
+async def get_active_window_endpoint(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict[str, object]:
+    return await get_active_window_safe(db, user.id)
+
+
+@router.post("/desktop/capture")
+async def capture_desktop_screen_endpoint(
+    payload: DesktopCaptureRequest,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict[str, object]:
+    return await capture_screen_safe(db, user.id, window_title=payload.window_title)
+
+
+@router.post("/desktop/ocr")
+async def ocr_desktop_screen_endpoint(
+    payload: DesktopCaptureRequest,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict[str, object]:
+    return await capture_and_ocr_safe(db, user.id, window_title=payload.window_title)
+
+
+@router.post("/desktop/switch-window")
+async def switch_desktop_window_endpoint(
+    payload: DesktopWindowSwitchRequest,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict[str, object]:
+    return await switch_window_safe(db, user.id, window_title=payload.window_title)
+
+
+@router.post("/desktop/open-app")
+async def open_desktop_app_endpoint(
+    payload: DesktopOpenAppRequest,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict[str, object]:
+    res = await open_app_safe(db, user.id, app_name=payload.app_name)
+    appr = res.get("approval")
+    if appr is not None:
+        return {
+            **res,
+            "approval": DesktopActionApprovalOut.model_validate(appr).model_dump(),
+        }
+    return res
+
+
+@router.post("/desktop/inspect")
+async def inspect_desktop_controls_endpoint(
+    payload: DesktopCaptureRequest,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict[str, object]:
+    return await inspect_controls_safe(db, user.id, window_title=payload.window_title)
+
+
+@router.post("/desktop/find-control")
+async def find_desktop_control_endpoint(
+    payload: DesktopFindControlRequest,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict[str, object]:
+    return await find_control_safe(
+        db,
+        user.id,
+        name=payload.name,
+        role=payload.role,
+        window_title=payload.window_title,
+    )
+
+
+@router.post("/desktop/actions", response_model=DesktopActionApprovalOut, status_code=201)
+async def propose_desktop_action_endpoint(
+    payload: DesktopActionProposeRequest,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> DesktopActionApprovalOut:
+    try:
+        row = await propose_desktop_action(
+            db,
+            user.id,
+            action=payload.action,
+            window_title=payload.window_title,
+            process_name=payload.process_name,
+            target_name=payload.target_name,
+            target_role=payload.target_role,
+            target_source=payload.target_source,
+            bounds=payload.bounds,
+            value=payload.value,
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    return DesktopActionApprovalOut.model_validate(row)
+
+
+@router.get("/desktop/approvals", response_model=list[DesktopActionApprovalOut])
+async def list_desktop_approvals_endpoint(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> list[DesktopActionApprovalOut]:
+    rows = await list_desktop_approvals(db, user.id)
+    return [DesktopActionApprovalOut.model_validate(r) for r in rows]
+
+
+@router.post("/desktop/approvals/{approval_id}/decide", response_model=DesktopActionApprovalOut)
+async def decide_desktop_action_endpoint(
+    approval_id: str,
+    payload: DesktopActionDecisionRequest,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> DesktopActionApprovalOut:
+    try:
+        row = await decide_desktop_action(
+            db,
+            user.id,
+            approval_id=approval_id,
+            approved=payload.approved,
+            action_fingerprint=payload.action_fingerprint,
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return DesktopActionApprovalOut.model_validate(row)
+
+
+@router.post("/desktop/emergency-stop")
+async def emergency_stop_desktop_endpoint(
+    reason: str = "User triggered emergency stop",
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict[str, object]:
+    return await trigger_emergency_stop(db, user.id, reason=reason)
+
+
+@router.post("/desktop/resume")
+async def resume_desktop_endpoint(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict[str, object]:
+    return await resume_desktop_automation(db, user.id)
+
+
+@router.get("/desktop/audit", response_model=list[DesktopAuditEventOut])
+async def list_desktop_audit_endpoint(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> list[DesktopAuditEventOut]:
+    rows = await list_desktop_audit(db, user.id)
+    return [DesktopAuditEventOut.model_validate(r) for r in rows]
+
+
 # ---------------------------------------------------------------------------
 # Module 9: Personal Scheduling & Reminders (APScheduler)
 # ---------------------------------------------------------------------------
@@ -1042,6 +2099,7 @@ async def create_reminder_endpoint(
         due_text=payload.due_text,
         in_minutes=payload.in_minutes,
         in_hours=payload.in_hours,
+        tz_name=payload.timezone_iana,
     )
     item = await create_reminder(
         db,
@@ -1049,7 +2107,52 @@ async def create_reminder_endpoint(
         title=payload.title,
         due_at=resolved_due,
         recurrence=payload.recurrence,
+        reminder_type=payload.reminder_type,
+        timezone_iana=payload.timezone_iana,
+        rrule=payload.rrule,
+        priority=payload.priority,
+        related_task_id=payload.related_task_id,
+        related_event_id=payload.related_event_id,
+        channels=payload.channels,
+        escalation_enabled=payload.escalation_enabled,
     )
+    return ReminderOut.model_validate(item)
+
+
+@router.patch("/reminders/{reminder_id}", response_model=ReminderOut)
+async def update_reminder_endpoint(
+    reminder_id: str,
+    payload: ReminderUpdateRequest,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> ReminderOut:
+    item = await update_reminder_fields(
+        db,
+        user.id,
+        reminder_id,
+        title=payload.title,
+        due_at=payload.due_at,
+        recurrence=payload.recurrence,
+        rrule=payload.rrule,
+        priority=payload.priority,
+    )
+    if item is None:
+        raise HTTPException(status_code=404, detail="Reminder not found")
+    return ReminderOut.model_validate(item)
+
+
+@router.post("/reminders/{reminder_id}/snooze", response_model=ReminderOut)
+async def snooze_reminder_endpoint(
+    reminder_id: str,
+    payload: ReminderSnoozeRequest,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> ReminderOut:
+    item = await snooze_reminder(
+        db, user.id, reminder_id, snooze_minutes=payload.snooze_minutes
+    )
+    if item is None:
+        raise HTTPException(status_code=404, detail="Reminder not found")
     return ReminderOut.model_validate(item)
 
 
@@ -1077,6 +2180,201 @@ async def delete_reminder_endpoint(
     return {"deleted": True}
 
 
+@router.post("/assistant/interpret")
+async def interpret_scheduling_endpoint(
+    payload: AssistantInterpretRequest,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict[str, object]:
+    return await interpret_schedule_request(
+        db, user.id, message=payload.message, timezone_name=payload.timezone
+    )
+
+
+@router.get("/scheduling/preferences", response_model=SchedulingPreferenceOut)
+async def get_scheduling_preferences_endpoint(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> SchedulingPreferenceOut:
+    pref = await get_or_create_scheduling_preference(db, user.id)
+    return SchedulingPreferenceOut.model_validate(pref)
+
+
+@router.put("/scheduling/preferences", response_model=SchedulingPreferenceOut)
+async def put_scheduling_preferences_endpoint(
+    payload: SchedulingPreferenceUpdate,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> SchedulingPreferenceOut:
+    pref = await update_scheduling_preference(
+        db, user.id, payload.model_dump(exclude_none=True)
+    )
+    return SchedulingPreferenceOut.model_validate(pref)
+
+
+@router.post("/scheduling/pause", response_model=SchedulingPreferenceOut)
+async def toggle_scheduling_pause_endpoint(
+    paused: bool = True,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> SchedulingPreferenceOut:
+    pref = await update_scheduling_preference(db, user.id, {"global_paused": paused})
+    return SchedulingPreferenceOut.model_validate(pref)
+
+
+@router.post("/calendar/availability")
+async def check_calendar_availability_endpoint(
+    payload: AvailabilityRequest,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict[str, object]:
+    return await find_availability_slots(
+        db,
+        user.id,
+        target_date_str=payload.target_date,
+        duration_minutes=payload.duration_minutes,
+    )
+
+
+@router.get("/calendar/events/proposals", response_model=list[EventProposalOut])
+async def list_event_proposals_endpoint(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> list[EventProposalOut]:
+    from app.models.core import CalendarEventProposal
+
+    rows = list(
+        (
+            await db.execute(
+                select(CalendarEventProposal)
+                .where(CalendarEventProposal.user_id == user.id)
+                .order_by(CalendarEventProposal.created_at.desc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return [EventProposalOut.model_validate(r) for r in rows]
+
+
+@router.post("/calendar/events/proposals", response_model=EventProposalOut, status_code=201)
+async def create_event_proposal_endpoint(
+    payload: EventProposalCreate,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> EventProposalOut:
+    try:
+        prop = await create_event_proposal(
+            db,
+            user.id,
+            title=payload.title,
+            starts_at=payload.starts_at,
+            ends_at=payload.ends_at,
+            participants=payload.participants,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return EventProposalOut.model_validate(prop)
+
+
+@router.get("/followups", response_model=list[FollowupRuleOut])
+async def list_followup_rules_endpoint(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> list[FollowupRuleOut]:
+    from app.models.core import FollowupRule
+
+    rows = list(
+        (
+            await db.execute(
+                select(FollowupRule)
+                .where(FollowupRule.user_id == user.id)
+                .order_by(FollowupRule.created_at.desc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return [FollowupRuleOut.model_validate(r) for r in rows]
+
+
+@router.post("/followups", response_model=FollowupRuleOut, status_code=201)
+async def create_followup_rule_endpoint(
+    payload: FollowupRuleCreate,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> FollowupRuleOut:
+    row = await create_followup_rule(
+        db,
+        user.id,
+        title=payload.title,
+        trigger_type=payload.trigger_type,
+        recipient=payload.recipient,
+        provider_ref=payload.provider_ref,
+        wait_business_days=payload.wait_business_days,
+        draft_message=payload.draft_message,
+    )
+    return FollowupRuleOut.model_validate(row)
+
+
+@router.post("/followups/{rule_id}/evaluate", response_model=FollowupRuleOut)
+async def evaluate_followup_rule_endpoint(
+    rule_id: str,
+    payload: FollowupEvaluateRequest,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> FollowupRuleOut:
+    row = await evaluate_followup_rule(
+        db,
+        user.id,
+        rule_id,
+        incoming_reply_text=payload.incoming_reply_text,
+        force_deadline_elapsed=payload.force_deadline_elapsed,
+    )
+    if row is None:
+        raise HTTPException(status_code=404, detail="Follow-up rule not found")
+    return FollowupRuleOut.model_validate(row)
+
+
+@router.get("/scheduling/approvals")
+async def list_scheduling_approvals_endpoint(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> list[dict[str, object]]:
+    return await list_scheduling_approvals(db, user.id)
+
+
+@router.post("/scheduling/approvals/{kind}/{entity_id}/decide")
+async def decide_scheduling_approval_endpoint(
+    kind: str,
+    entity_id: str,
+    payload: SchedulingApprovalDecision,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict[str, object]:
+    try:
+        return await decide_scheduling_approval(
+            db,
+            user.id,
+            kind=kind,
+            entity_id=entity_id,
+            approved=payload.approved,
+            action_hash=payload.action_hash,
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get("/scheduling/metrics")
+async def get_scheduling_metrics_endpoint(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict[str, object]:
+    return await get_scheduling_metrics_and_deliveries(db, user.id)
+
+
 # ---------------------------------------------------------------------------
 # Module 10: AI Insights & Proactive Assistant
 # ---------------------------------------------------------------------------
@@ -1089,6 +2387,277 @@ async def get_insights(
 ) -> InsightsOut:
     data = await generate_insights(db, user.id)
     return InsightsOut(**data)  # type: ignore[arg-type]
+
+
+@router.post("/work-activities", status_code=201)
+async def create_work_activity_endpoint(
+    payload: WorkActivityCreateRequest,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict[str, object]:
+    res = await capture_work_activity(
+        db,
+        user.id,
+        summary=payload.summary,
+        project_ref=payload.project_ref,
+        work_item_ref=payload.work_item_ref,
+        actions=payload.actions,
+        outcome=payload.outcome,
+        blocker=payload.blocker,
+        source_type=payload.source_type,
+        capture_method=payload.capture_method,
+        external_object_id=payload.external_object_id,
+        source_url=payload.source_url,
+        timezone_name=payload.timezone,
+        auto_confirm=payload.auto_confirm,
+    )
+    act = res["activity"]
+    return {
+        "activity": WorkActivityOut.model_validate(act),
+        "source_event_id": res["source_event_id"],
+        "blocker_created_id": res["blocker_created_id"],
+    }
+
+
+@router.get("/work-activities", response_model=list[WorkActivityOut])
+async def get_work_activities_endpoint(
+    project_ref: str | None = None,
+    verification_status: str | None = None,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> list[WorkActivityOut]:
+    rows = await list_work_activities(
+        db, user.id, project_ref=project_ref, verification_status=verification_status
+    )
+    return [WorkActivityOut.model_validate(r) for r in rows]
+
+
+@router.patch("/work-activities/{activity_id}", response_model=WorkActivityOut)
+async def patch_work_activity_endpoint(
+    activity_id: str,
+    payload: WorkActivityPatchRequest,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> WorkActivityOut:
+    row = await update_work_activity(
+        db,
+        user.id,
+        activity_id,
+        verification_status=payload.verification_status,
+        project_ref=payload.project_ref,
+        outcome=payload.outcome,
+        summary=payload.summary,
+    )
+    if row is None:
+        raise HTTPException(status_code=404, detail="Work activity not found")
+    return WorkActivityOut.model_validate(row)
+
+
+@router.get("/blockers", response_model=list[WorkBlockerOut])
+async def list_blockers_endpoint(
+    status: str | None = None,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> list[WorkBlockerOut]:
+    rows = await list_blockers(db, user.id, status=status)
+    return [WorkBlockerOut.model_validate(r) for r in rows]
+
+
+@router.patch("/blockers/{blocker_id}", response_model=WorkBlockerOut)
+async def patch_blocker_endpoint(
+    blocker_id: str,
+    payload: WorkBlockerPatchRequest,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> WorkBlockerOut:
+    row = await update_blocker(
+        db,
+        user.id,
+        blocker_id,
+        owner=payload.owner,
+        eta=payload.eta,
+        cause=payload.cause,
+        status=payload.status,
+        severity=payload.severity,
+    )
+    if row is None:
+        raise HTTPException(status_code=404, detail="Blocker not found")
+    return WorkBlockerOut.model_validate(row)
+
+
+@router.get("/insights/ranked", response_model=list[ProactiveInsightOut])
+async def list_ranked_insights_endpoint(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> list[ProactiveInsightOut]:
+    rows = await compute_and_list_ranked_insights(db, user.id)
+    return [ProactiveInsightOut.model_validate(r) for r in rows]
+
+
+@router.post("/insights/{insight_id}/feedback", response_model=ProactiveInsightOut)
+async def post_insight_feedback_endpoint(
+    insight_id: str,
+    payload: InsightFeedbackRequest,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> ProactiveInsightOut:
+    row = await submit_insight_feedback(db, user.id, insight_id, action=payload.action)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Insight not found")
+    return ProactiveInsightOut.model_validate(row)
+
+
+@router.get("/claims", response_model=list[AchievementClaimOut])
+async def list_claims_endpoint(
+    status: str | None = None,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> list[AchievementClaimOut]:
+    rows = await list_claims(db, user.id, status=status)
+    return [AchievementClaimOut.model_validate(r) for r in rows]
+
+
+@router.post("/claims", response_model=AchievementClaimOut, status_code=201)
+async def create_claim_endpoint(
+    payload: AchievementClaimCreate,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> AchievementClaimOut:
+    row = await create_claim(
+        db,
+        user.id,
+        title=payload.title,
+        claim_text=payload.claim_text,
+        claim_type=payload.claim_type,
+        project_ref=payload.project_ref,
+        competency_tags=payload.competency_tags,
+        evidence_ids=payload.evidence_ids,
+        impact_metric=payload.impact_metric,
+        period_start=payload.period_start,
+        period_end=payload.period_end,
+    )
+    return AchievementClaimOut.model_validate(row)
+
+
+@router.patch("/claims/{claim_id}", response_model=AchievementClaimOut)
+async def patch_claim_endpoint(
+    claim_id: str,
+    payload: AchievementClaimPatch,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> AchievementClaimOut:
+    try:
+        row = await update_claim(
+            db,
+            user.id,
+            claim_id,
+            claim_text=payload.claim_text,
+            verification_status=payload.verification_status,
+            impact_metric=payload.impact_metric,
+            evidence_ids=payload.evidence_ids,
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return AchievementClaimOut.model_validate(row)
+
+
+@router.get("/reports", response_model=list[WorkReportOut])
+async def list_reports_endpoint(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> list[WorkReportOut]:
+    rows = await list_work_reports(db, user.id)
+    return [WorkReportOut.model_validate(r) for r in rows]
+
+
+@router.post("/reports/weekly/generate", response_model=WorkReportOut, status_code=201)
+async def generate_weekly_report_endpoint(
+    payload: ReportGenerateRequest,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> WorkReportOut:
+    rep = await generate_work_report(
+        db,
+        user.id,
+        report_type="weekly",
+        period_start=payload.period_start,
+        period_end=payload.period_end,
+        timezone_name=payload.timezone,
+    )
+    return WorkReportOut.model_validate(rep)
+
+
+@router.post("/reports/appraisal/generate", response_model=WorkReportOut, status_code=201)
+async def generate_appraisal_report_endpoint(
+    payload: ReportGenerateRequest,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> WorkReportOut:
+    rtype = payload.report_type if payload.report_type in {"quarterly", "annual"} else "quarterly"
+    rep = await generate_work_report(
+        db,
+        user.id,
+        report_type=rtype,
+        period_start=payload.period_start,
+        period_end=payload.period_end,
+        timezone_name=payload.timezone,
+    )
+    return WorkReportOut.model_validate(rep)
+
+
+@router.get("/reports/daily")
+async def get_daily_report_endpoint(
+    report_date: str | None = None,
+    scope: str | None = None,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict[str, object]:
+    return await build_daily_report(db, user.id, report_date=report_date, scope=scope)
+
+
+@router.get("/reports/{report_id}", response_model=WorkReportOut)
+async def get_report_detail_endpoint(
+    report_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> WorkReportOut:
+    rep = await get_work_report(db, user.id, report_id)
+    if rep is None:
+        raise HTTPException(status_code=404, detail="Report not found")
+    return WorkReportOut.model_validate(rep)
+
+
+@router.post("/reports/{report_id}/confirm", response_model=WorkReportOut)
+async def confirm_report_endpoint(
+    report_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> WorkReportOut:
+    rep = await confirm_work_report(db, user.id, report_id)
+    if rep is None:
+        raise HTTPException(status_code=404, detail="Report not found")
+    return WorkReportOut.model_validate(rep)
+
+
+@router.get("/reports/{report_id}/export-docx")
+async def export_work_report_docx_endpoint(
+    report_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> Response:
+    rep = await get_work_report(db, user.id, report_id)
+    if rep is None:
+        raise HTTPException(status_code=404, detail="Report not found")
+    data = render_report_docx(rep)
+    return Response(
+        content=data,
+        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        headers={
+            "Content-Disposition": f'attachment; filename="mira-{rep.report_type}-report-v{rep.version}.docx"'
+        },
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -1810,16 +3379,6 @@ async def get_activity_events_endpoint(
 ) -> list[ActivityEventOut]:
     events = await list_activity_events(db, user.id, scope=scope)
     return [ActivityEventOut.model_validate(e) for e in events]
-
-
-@router.get("/reports/daily")
-async def get_daily_report_endpoint(
-    report_date: str | None = None,
-    scope: str | None = None,
-    db: AsyncSession = Depends(get_db),
-    user: User = Depends(get_current_user),
-) -> dict[str, object]:
-    return await build_daily_report(db, user.id, report_date=report_date, scope=scope)
 
 
 @router.get("/integrations/connections", response_model=list[IntegrationConnectionOut])

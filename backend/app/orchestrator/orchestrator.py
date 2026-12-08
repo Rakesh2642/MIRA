@@ -1,4 +1,6 @@
+import json
 import logging
+import time
 from typing import Any
 
 from ddgs import DDGS
@@ -12,17 +14,60 @@ from app.models.core import Conversation, Message
 from app.modules.activities.service import list_activities, log_activity
 from app.modules.auth.service import get_or_create_local_user
 from app.modules.automation.service import run_or_queue_automation
+from app.modules.automation.supervisor import (
+    create_automation_task,
+    generate_typed_plan,
+    start_automation_run,
+)
+from app.modules.desktop.service import (
+    capture_and_ocr_safe,
+    capture_screen_safe,
+    enqueue_extension_command,
+    find_control_safe,
+    get_active_window_safe,
+    get_desktop_capabilities_summary,
+    get_extension_active_tab,
+    get_synced_extension_tabs,
+    list_windows_safe,
+    open_app_safe,
+    propose_desktop_action,
+    switch_window_safe,
+    trigger_emergency_stop,
+)
 from app.modules.diagnostics.service import (
     diagnose_issue,
     read_source_file,
     search_source_code,
 )
 from app.modules.documents.service import search_documents
+from app.modules.insights.copilot import (
+    capture_work_activity,
+    compute_and_list_ranked_insights,
+    generate_work_report,
+)
 from app.modules.insights.service import generate_insights
 from app.modules.interviews.service import start_interview
-from app.modules.learning.service import create_learning_goal
+from app.modules.learning.service import (
+    create_learning_goal,
+    explain_topic_for_user,
+    generate_hands_on_lab,
+    get_learning_companion_brief,
+    list_learning_goals,
+    record_learning_checkpoint,
+)
 from app.modules.memory.service import MemoryService
+from app.modules.projects.delivery_copilot import (
+    answer_delivery_question,
+    compute_project_intelligence,
+    generate_audience_update,
+    generate_technical_doc,
+)
 from app.modules.projects.service import create_project, list_projects
+from app.modules.reminders.copilot import (
+    create_followup_rule,
+    find_availability_slots,
+    snooze_reminder,
+)
 from app.modules.reminders.service import (
     complete_reminder,
     create_reminder,
@@ -139,11 +184,154 @@ class MiraOrchestrator:
             return ("memory", "memory_knowledge")
         if any(k in lowered for k in ("remind", "reminder", "schedule")):
             return ("reminders", "scheduling_reminders")
-        if any(k in lowered for k in ("open url", "browser", "navigate", "website", "fill form")):
+        if any(
+            k in lowered
+            for k in (
+                "open url",
+                "open http",
+                "browser",
+                "ego lite",
+                "new tab",
+                "youtube",
+                "navigate",
+                "website",
+                "fill form",
+            )
+        ):
             return ("automation", "smart_automation")
         if any(k in lowered for k in ("search web", "google", "look up", "latest news")):
             return ("web_search", "voice_conversation")
         return ("general_conversation", "voice_conversation")
+
+    @staticmethod
+    def _parse_browser_command(user_message: str) -> dict[str, Any] | None:
+        """Extract browse_and_fetch parameters for ANY website, domain, or web search request."""
+        import re
+
+        text = user_message.strip()
+        lowered = text.lower()
+        sort_latest = any(k in lowered for k in ("new video", "latest video", "recent video", "newest"))
+        click_first = any(
+            k in lowered for k in ("open first", "click first", "first result", "top result", "open top")
+        )
+
+        # Exclude internal MIRA workspace nouns unless user explicitly asks for browser / ego lite / URL
+        internal_nouns = {
+            "task", "tasks", "memory", "memories", "reminder", "reminders",
+            "note", "notes", "document", "documents", "docs", "codebase",
+            "source", "code", "resume", "interview", "learning", "roadmap",
+            "project", "projects", "calendar", "gmail", "mail", "email",
+            "settings", "overview", "timeline", "career", "vault", "mira",
+            "dashboard", "insights", "blocker", "blockers", "claim", "claims",
+            "report", "reports",
+        }
+        browser_cue = any(
+            k in lowered
+            for k in (
+                "ego lite", "new tab", "open tab", "in browser", "on browser",
+                "open url", "open http", "navigate to", "browser open",
+                "in chrome", "search online", "search the web",
+            )
+        )
+        explicit_url = re.search(r"https?://\S+", text)
+        explicit_domain = re.search(
+            r"\b([a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|org|net|io|ai|co|in|dev|app|edu|gov))\b",
+            lowered,
+        )
+
+        site = ""
+        query = ""
+
+        # 1. Explicit URL: optional "and search <query>" after URL
+        if explicit_url:
+            target_u = explicit_url.group(0).rstrip(".,)")
+            q_match = re.search(r"(?i)\b(?:and\s+)?(?:search|find|check|for)\s+(.+)$", text[explicit_url.end():])
+            if q_match:
+                query = q_match.group(1).strip(" ?.,!\"'")
+            return {
+                "action": "browse_and_fetch",
+                "target_url": target_u,
+                "query": query,
+                "new_tab": True,
+                "sort_latest": sort_latest,
+                "click_first": click_first,
+            }
+
+        _known_web_sites = {
+            "youtube", "google", "github", "amazon", "flipkart", "linkedin",
+            "reddit", "wikipedia", "stackoverflow", "huggingface", "pypi",
+            "npm", "imdb", "bing", "duckduckgo",
+        }
+        # 2. Extract site + query from natural open/search patterns across ANY website
+        open_search_pats = (
+            (False, r"(?i)\b(?:open|launch|visit|go\s+to|check|browse)\s+(?:the\s+|new\s+)?(?P<site>[a-z0-9.-]+)\s+(?:and\s+)?(?:search|find|check|look\s+up|get)\s+(?:(?:for|on|about)\s+)?(?P<q>.+)$"),
+            (False, r"(?i)\bsearch\s+(?:on\s+|in\s+)?(?P<site>[a-z0-9.-]+)\s+(?:for|about)\s+(?P<q>.+)$"),
+            (True, r"(?i)^(?P<q>.+?)\s+(?:in|on|at)\s+(?P<site>[a-z0-9.-]+)\s*$"),
+            (False, r"(?i)\b(?:open|launch|visit|go\s+to|browse)\s+(?P<site>[a-z0-9.-]+)\b(?:\s+(?:website|site|homepage|page|in\s+new\s+tab|in\s+ego\s+lite))*[?.!]*$"),
+        )
+        for strict_site, pat in open_search_pats:
+            m = re.search(pat, text)
+            if not m:
+                continue
+            cand_site = m.group("site").strip(".,?!").lower()
+            cand_q = (m.groupdict().get("q") or "").strip(" .,?!\"'")
+            if strict_site and cand_site not in _known_web_sites and "." not in cand_site and not browser_cue:
+                continue
+            if cand_site in {"web", "internet", "online", "browser", "tab"}:
+                cand_site = "google"
+            if cand_site in internal_nouns and not browser_cue and not explicit_domain:
+                continue
+            if cand_site in {"the", "a", "an", "my", "this", "that", "it", "me", "for", "new", "ego"}:
+                continue
+            site = cand_site
+            query = cand_q
+            break
+
+        if explicit_domain and not site:
+            site = explicit_domain.group(1)
+
+        if not site and browser_cue:
+            site = "google"
+
+        if not site:
+            return None
+
+        # Strip conversational lead-in filler inside query ("can u check the new video of ansh lamba" -> "ansh lamba")
+        if query:
+            m_vid = re.search(
+                r"(?i)\b(?:new|latest|recent|newest)\s+videos?\s+(?:of|from|by)\s+(.+)$",
+                query,
+            )
+            if m_vid:
+                query = m_vid.group(1).strip(" ?.,!\"'")
+            else:
+                query = re.sub(
+                    r"(?i)^(?:can\s+u|can\s+you|could\s+you|please|hey\s+mira|check|find|get|show|look\s+up|for|on|about|the)\s+",
+                    "",
+                    query,
+                ).strip(" ?.,!\"'")
+        elif browser_cue:
+            stripped = text
+            for noise in (
+                r"\b(?:hey|hi|ok|okay)\s+mira\b",
+                r"\b(?:can\s+u|can\s+you|could\s+you|please|kindly)\b",
+                r"\b(?:open|launch|in|on|using|via|with|new\s+tab|ego\s+lite|browser|search|online|web)\b",
+                rf"\b{re.escape(site)}\b",
+            ):
+                stripped = re.sub(noise, " ", stripped, flags=re.IGNORECASE)
+            query = " ".join(stripped.split()).strip(" ?.,!\"'")
+
+        if site == "google" and not query:
+            return None
+
+        return {
+            "action": "browse_and_fetch",
+            "site": site,
+            "query": query,
+            "new_tab": True,
+            "sort_latest": sort_latest,
+            "click_first": click_first,
+        }
 
     async def _execute_tool(
         self,
@@ -217,10 +405,84 @@ class MiraOrchestrator:
             goal = await create_learning_goal(
                 db=db,
                 user_id=user_id,
-                topic=str(args.get("topic", "Python")),
+                topic=str(args.get("topic", "Amazon Cloud")),
                 target_days=int(args.get("target_days", 30) or 30),
+                target_outcome=str(args.get("target_outcome", "practical_skill") or "practical_skill"),
+                current_level=str(args.get("current_level", "beginner") or "beginner"),
+                daily_minutes=int(args.get("daily_minutes", 30) or 30),
             )
-            return {"id": goal.id, "topic": goal.topic, "target_days": goal.target_days}
+            return {
+                "id": goal.id,
+                "topic": goal.topic,
+                "target_days": goal.target_days,
+                "next_step": goal.next_step,
+                "resources_count": len(goal.resources),
+                "roadmap_markdown": goal.roadmap_markdown,
+            }
+
+        if name == "explain_learning_concept":
+            concept = str(args.get("concept", "")).strip() or "Core Architecture"
+            goal_id = str(args.get("goal_id", "")).strip()
+            if not goal_id:
+                goals = await list_learning_goals(db, user_id)
+                if not goals:
+                    created = await create_learning_goal(db=db, user_id=user_id, topic=concept)
+                    goal_id = created.id
+                else:
+                    goal_id = goals[0].id
+            explained = await explain_topic_for_user(
+                db=db,
+                user_id=user_id,
+                goal_id=goal_id,
+                concept=concept,
+                depth=str(args.get("depth", "intermediate") or "intermediate"),
+            )
+            return explained or {"error": "Learning goal not found."}
+
+        if name == "generate_learning_lab":
+            goal_id = str(args.get("goal_id", "")).strip()
+            focus_topic = str(args.get("focus_topic", "")).strip()
+            if not goal_id:
+                goals = await list_learning_goals(db, user_id)
+                if not goals:
+                    created = await create_learning_goal(
+                        db=db, user_id=user_id, topic=focus_topic or "Amazon Cloud"
+                    )
+                    goal_id = created.id
+                else:
+                    goal_id = goals[0].id
+            lab = await generate_hands_on_lab(db=db, user_id=user_id, goal_id=goal_id, focus_topic=focus_topic)
+            return lab or {"error": "Learning goal not found."}
+
+        if name == "log_learning_checkpoint":
+            goal_id = str(args.get("goal_id", "")).strip()
+            if not goal_id:
+                goals = await list_learning_goals(db, user_id)
+                if not goals:
+                    return {"error": "No active learning goal found."}
+                goal_id = goals[0].id
+            goal = await record_learning_checkpoint(
+                db=db,
+                user_id=user_id,
+                goal_id=goal_id,
+                note=str(args.get("note", "Completed milestone step") or "Completed milestone step"),
+                milestone_step=str(args.get("milestone_step", "")),
+                next_step=str(args.get("next_step", "")),
+                minutes_spent=int(args.get("minutes_spent", 30) or 30),
+                progress_delta=int(args.get("progress_delta", 15) or 15),
+            )
+            if not goal:
+                return {"error": "Learning goal not found."}
+            return {
+                "id": goal.id,
+                "topic": goal.topic,
+                "progress_percent": goal.progress_percent,
+                "last_completed_step": goal.last_completed_step,
+                "next_step": goal.next_step,
+            }
+
+        if name == "get_learning_companion_update":
+            return await get_learning_companion_brief(db, user_id)
 
         if name == "create_project":
             proj = await create_project(
@@ -240,6 +502,47 @@ class MiraOrchestrator:
                     for p in projs[:10]
                 ],
             }
+
+        if name == "get_project_delivery_brief":
+            project_id = str(args.get("project_id", "")).strip()
+            audience = str(args.get("audience", "team_lead") or "team_lead")
+            if not project_id:
+                projs = await list_projects(db=db, user_id=user_id)
+                if not projs:
+                    return {"error": "No projects found."}
+                project_id = projs[0].id
+            brief = await generate_audience_update(db, user_id, project_id, audience=audience)
+            intel = await compute_project_intelligence(db, user_id, project_id)
+            if brief and intel:
+                return {**brief, "health_status": intel["health_status"], "completion_percent": intel["completion_percent"]}
+            return {"error": "Project not found."}
+
+        if name == "answer_project_delivery_question":
+            question = str(args.get("question", "")).strip() or "What is blocking release?"
+            project_id = str(args.get("project_id", "")).strip()
+            if not project_id:
+                projs = await list_projects(db=db, user_id=user_id)
+                if not projs:
+                    return {"error": "No projects found."}
+                project_id = projs[0].id
+            ans = await answer_delivery_question(db, user_id, project_id, question=question)
+            return ans or {"error": "Project not found."}
+
+        if name == "generate_project_documentation":
+            project_id = str(args.get("project_id", "")).strip()
+            if not project_id:
+                projs = await list_projects(db=db, user_id=user_id)
+                if not projs:
+                    return {"error": "No projects found."}
+                project_id = projs[0].id
+            doc = await generate_technical_doc(
+                db,
+                user_id,
+                project_id,
+                doc_type=str(args.get("doc_type", "api_docs") or "api_docs"),
+                focus_query=str(args.get("focus_query", "projects") or "projects"),
+            )
+            return doc or {"error": "Project not found."}
 
         if name == "create_reminder":
             due_text = str(args.get("due_time") or args.get("due_text") or "").strip() or None
@@ -300,6 +603,47 @@ class MiraOrchestrator:
             target = str(args.get("reminder_id_or_title", "")).strip()
             ok = await delete_reminder(db=db, user_id=user_id, reminder_id_or_title=target)
             return {"deleted": ok, "target": target}
+
+        if name == "snooze_reminder":
+            target = str(args.get("reminder_id_or_title", "")).strip()
+            mins = int(args.get("snooze_minutes", 15) or 15)
+            rems = await list_reminders(db=db, user_id=user_id, active_only=True)
+            match = next(
+                (r for r in rems if r.id == target or target.lower() in r.title.lower()),
+                rems[0] if rems else None,
+            )
+            if match is None:
+                return {"error": f"No active reminder matching '{target}'."}
+            updated = await snooze_reminder(db, user_id, match.id, snooze_minutes=mins)
+            return {
+                "id": updated.id if updated else match.id,
+                "title": match.title,
+                "due_at": updated.due_at.isoformat() if updated else None,
+                "snoozed_minutes": mins,
+            }
+
+        if name == "check_calendar_availability":
+            return await find_availability_slots(
+                db,
+                user_id,
+                target_date_str=args.get("target_date"),
+                duration_minutes=int(args.get("duration_minutes", 30) or 30),
+            )
+
+        if name == "create_followup_rule":
+            rule = await create_followup_rule(
+                db,
+                user_id,
+                title=str(args.get("title", "Follow-up")),
+                recipient=str(args.get("recipient", "")),
+                wait_business_days=int(args.get("wait_business_days", 3) or 3),
+            )
+            return {
+                "id": rule.id,
+                "title": rule.title,
+                "deadline_at": rule.deadline_at.isoformat(),
+                "status": rule.status,
+            }
 
         if name == "search_codebase":
             return search_source_code(
@@ -362,12 +706,13 @@ class MiraOrchestrator:
 
         if name == "browser_control":
             params = dict(args.get("parameters") or {}) if isinstance(args.get("parameters"), dict) else {}
-            if args.get("selector"):
-                params["selector"] = str(args["selector"])
+            for key in ("selector", "site", "query", "new_tab", "sort_latest", "click_first"):
+                if key in args and args[key] is not None:
+                    params[key] = args[key]
             log = await run_or_queue_automation(
                 db=db,
                 user_id=user_id,
-                action=str(args.get("action", "navigate")),
+                action=str(args.get("action", "browse_and_fetch")),
                 target_url=args.get("target_url"),
                 parameters=params,
             )
@@ -377,6 +722,151 @@ class MiraOrchestrator:
                 "status": log.status,
                 "requires_confirmation": log.requires_confirmation,
                 "result_summary": log.result_summary,
+            }
+
+        if name == "plan_supervised_browser_task":
+            title = str(args.get("title", "Supervised Browser Task")).strip()
+            instruction = str(args.get("instruction", title)).strip()
+            domains = [str(d) for d in (args.get("domains") or [])] if isinstance(args.get("domains"), list) else []
+            mode = str(args.get("mode", "prepare_only") or "prepare_only")
+            task = await create_automation_task(
+                db, user_id, title=title, instruction=instruction, mode=mode, domains=domains
+            )
+            plan = await generate_typed_plan(db, user_id, task.id)
+            run_detail = None
+            if plan and plan.get("policy_result") == "allow" and bool(args.get("auto_start", True)):
+                run_detail = await start_automation_run(db, user_id, task.id)
+            return {"task_id": task.id, "plan": plan, "run": run_detail}
+
+        if name == "desktop_capabilities":
+            return get_desktop_capabilities_summary(user_id)
+
+        if name == "desktop_list_windows":
+            rows = await list_windows_safe(db, user_id)
+            return {"count": len(rows), "windows": rows[:15]}
+
+        if name == "desktop_get_active_window":
+            return await get_active_window_safe(db, user_id)
+
+        if name == "desktop_capture_screen":
+            shot = await capture_screen_safe(
+                db,
+                user_id,
+                window_title=str(args["window_title"]) if args.get("window_title") else None,
+            )
+            # Omit huge base64 blob from LLM tool payload while preserving dimensions & window metadata
+            return {k: v for k, v in shot.items() if k != "image_base64_png"}
+
+        if name == "desktop_find_control":
+            return await find_control_safe(
+                db,
+                user_id,
+                name=str(args.get("name", "")),
+                role=str(args["role"]) if args.get("role") else None,
+                window_title=str(args["window_title"]) if args.get("window_title") else None,
+            )
+
+        if name == "desktop_propose_action":
+            try:
+                raw_bounds = args.get("bounds")
+                bounds = [int(x) for x in raw_bounds] if isinstance(raw_bounds, list) and len(raw_bounds) == 4 else [0, 0, 0, 0]
+                row = await propose_desktop_action(
+                    db,
+                    user_id,
+                    action=str(args.get("action", "click")),
+                    window_title=str(args.get("window_title", "")),
+                    process_name=str(args.get("process_name", "")),
+                    target_name=str(args.get("target_name", "")),
+                    target_role=str(args.get("target_role", "control")),
+                    target_source=str(args.get("target_source", "accessibility")),
+                    bounds=bounds,
+                    value=str(args.get("value", "")),
+                )
+                return {
+                    "approval_id": row.id,
+                    "status": row.status,
+                    "action_fingerprint": row.action_fingerprint,
+                    "requires_approval": True,
+                }
+            except PermissionError as exc:
+                return {"blocked": True, "error": str(exc)}
+
+        if name == "desktop_emergency_stop":
+            return await trigger_emergency_stop(
+                db, user_id, reason=str(args.get("reason", "Assistant triggered emergency stop"))
+            )
+
+        if name == "browser_get_active_tab":
+            snap = await get_extension_active_tab(db, user_id)
+            if snap is None:
+                return {"found": False, "message": "No active tab shared by ego lite extension yet."}
+            return {
+                "found": True,
+                "browser_name": snap.browser_name,
+                "tab_url": snap.tab_url,
+                "domain": snap.domain,
+                "title": snap.title,
+                "selected_text": snap.selected_text,
+            }
+
+        if name == "desktop_ocr_screen":
+            return await capture_and_ocr_safe(
+                db,
+                user_id,
+                window_title=str(args["window_title"]) if args.get("window_title") else None,
+            )
+
+        if name == "desktop_switch_window":
+            return await switch_window_safe(
+                db, user_id, window_title=str(args.get("window_title", "")).strip()
+            )
+
+        if name == "desktop_open_app":
+            res = await open_app_safe(
+                db, user_id, app_name=str(args.get("app_name", "")).strip()
+            )
+            appr = res.get("approval")
+            if appr is not None:
+                return {
+                    "ok": False,
+                    "policy_decision": "ask",
+                    "approval_id": appr.id,
+                    "action_fingerprint": appr.action_fingerprint,
+                    "message": res.get("message", ""),
+                }
+            return res
+
+        if name == "browser_list_tabs":
+            data = await get_synced_extension_tabs(db, user_id)
+            tabs = data.get("tabs", [])
+            return {"count": len(tabs), "tabs": tabs[:25]}
+
+        if name == "browser_switch_tab":
+            query = str(args.get("query", "")).strip()
+            tab_id = args.get("tab_id")
+            data = await get_synced_extension_tabs(db, user_id)
+            tabs = data.get("tabs", [])
+            low_q = query.lower()
+            matched = next(
+                (
+                    t
+                    for t in tabs
+                    if (tab_id is not None and t.get("tab_id") == tab_id)
+                    or (low_q and (low_q in str(t.get("title", "")).lower() or low_q in str(t.get("url", "")).lower()))
+                ),
+                None,
+            )
+            cmd_payload = {
+                "query": query,
+                "tab_id": matched.get("tab_id") if matched else tab_id,
+                "url": matched.get("url") if matched else "",
+            }
+            cmd = await enqueue_extension_command(db, user_id, command_type="switch_tab", payload=cmd_payload)
+            return {
+                "ok": True,
+                "command_id": cmd.id,
+                "matched_tab": matched,
+                "message": f"Queued tab switch in ego lite -> {(matched or {}).get('title') or query}",
             }
 
         if name == "get_daily_summary":
@@ -390,6 +880,51 @@ class MiraOrchestrator:
                 "today_activities_count": len(today_activities),
                 "total_minutes_logged_today": total_minutes,
                 "recommendations": insights["recommendations"],
+            }
+
+        if name == "capture_work_update":
+            res = await capture_work_activity(
+                db,
+                user_id,
+                summary=str(args.get("summary", "")).strip(),
+                project_ref=str(args.get("project_ref", "")),
+                outcome=str(args.get("outcome", "")),
+                blocker=args.get("blocker"),
+                capture_method=str(args.get("capture_method", "text")),
+            )
+            act = res["activity"]
+            return {
+                "activity_id": act.id,  # type: ignore[attr-defined]
+                "project_ref": act.project_ref,  # type: ignore[attr-defined]
+                "verification_status": act.verification_status,  # type: ignore[attr-defined]
+                "blocker_created_id": res["blocker_created_id"],
+            }
+
+        if name == "get_ranked_proactive_insights":
+            rows = await compute_and_list_ranked_insights(db, user_id)
+            return {
+                "count": len(rows),
+                "insights": [
+                    {
+                        "id": r.id,
+                        "type": r.insight_type,
+                        "title": r.title,
+                        "priority_score": r.priority_score,
+                        "severity": r.severity,
+                    }
+                    for r in rows[:6]
+                ],
+            }
+
+        if name == "generate_weekly_work_summary":
+            rep = await generate_work_report(
+                db, user_id, report_type=str(args.get("report_type", "weekly") or "weekly")
+            )
+            return {
+                "report_id": rep.id,
+                "report_type": rep.report_type,
+                "period": f"{rep.period_start}..{rep.period_end}",
+                "status": rep.status,
             }
 
         return {"error": f"Unknown tool: {name}"}
@@ -462,15 +997,60 @@ class MiraOrchestrator:
                     ),
                     types.FunctionDeclaration(
                         name="create_learning_roadmap",
-                        description="Create a structured learning goal and roadmap.",
+                        description=(
+                            "Create a personalized learning roadmap with curated docs, hands-on labs, "
+                            "certifications, workshops/events, and starting point."
+                        ),
                         parameters=types.Schema(
                             type=types.Type.OBJECT,
                             properties={
                                 "topic": types.Schema(type=types.Type.STRING),
                                 "target_days": types.Schema(type=types.Type.INTEGER),
+                                "target_outcome": types.Schema(type=types.Type.STRING),
+                                "current_level": types.Schema(type=types.Type.STRING),
+                                "daily_minutes": types.Schema(type=types.Type.INTEGER),
                             },
                             required=["topic"],
                         ),
+                    ),
+                    types.FunctionDeclaration(
+                        name="explain_learning_concept",
+                        description=(
+                            "Explain a technical concept tailored to the user's daily work, role, and stack."
+                        ),
+                        parameters=types.Schema(
+                            type=types.Type.OBJECT,
+                            properties={
+                                "concept": types.Schema(type=types.Type.STRING),
+                                "goal_id": types.Schema(type=types.Type.STRING),
+                                "depth": types.Schema(type=types.Type.STRING),
+                            },
+                            required=["concept"],
+                        ),
+                    ),
+                    types.FunctionDeclaration(
+                        name="log_learning_checkpoint",
+                        description=(
+                            "Save learning progress checkpoint in memory and schedule a friendly reminder."
+                        ),
+                        parameters=types.Schema(
+                            type=types.Type.OBJECT,
+                            properties={
+                                "note": types.Schema(type=types.Type.STRING),
+                                "milestone_step": types.Schema(type=types.Type.STRING),
+                                "next_step": types.Schema(type=types.Type.STRING),
+                                "minutes_spent": types.Schema(type=types.Type.INTEGER),
+                                "goal_id": types.Schema(type=types.Type.STRING),
+                            },
+                            required=["note"],
+                        ),
+                    ),
+                    types.FunctionDeclaration(
+                        name="get_learning_companion_update",
+                        description=(
+                            "Get calendar-aware daily learning recommendations and friendly where-we-stopped resumption."
+                        ),
+                        parameters=types.Schema(type=types.Type.OBJECT, properties={}),
                     ),
                     types.FunctionDeclaration(
                         name="create_project",
@@ -488,6 +1068,41 @@ class MiraOrchestrator:
                         name="list_projects",
                         description="List the user's active projects.",
                         parameters=types.Schema(type=types.Type.OBJECT, properties={}),
+                    ),
+                    types.FunctionDeclaration(
+                        name="get_project_delivery_brief",
+                        description="Generate an audience-aware project status/sprint/executive update grounded in verified facts and AI suggestions.",
+                        parameters=types.Schema(
+                            type=types.Type.OBJECT,
+                            properties={
+                                "project_id": types.Schema(type=types.Type.STRING),
+                                "audience": types.Schema(type=types.Type.STRING),
+                            },
+                        ),
+                    ),
+                    types.FunctionDeclaration(
+                        name="answer_project_delivery_question",
+                        description="Answer delivery copilot questions like blocking tasks, sprint capacity, or what changed.",
+                        parameters=types.Schema(
+                            type=types.Type.OBJECT,
+                            properties={
+                                "question": types.Schema(type=types.Type.STRING),
+                                "project_id": types.Schema(type=types.Type.STRING),
+                            },
+                            required=["question"],
+                        ),
+                    ),
+                    types.FunctionDeclaration(
+                        name="generate_project_documentation",
+                        description="Generate repo-cited technical documentation (API docs, onboarding, architecture, runbook) with secret redaction.",
+                        parameters=types.Schema(
+                            type=types.Type.OBJECT,
+                            properties={
+                                "doc_type": types.Schema(type=types.Type.STRING),
+                                "focus_query": types.Schema(type=types.Type.STRING),
+                                "project_id": types.Schema(type=types.Type.STRING),
+                            },
+                        ),
                     ),
                     types.FunctionDeclaration(
                         name="create_reminder",
@@ -525,6 +1140,29 @@ class MiraOrchestrator:
                             type=types.Type.OBJECT,
                             properties={"reminder_id_or_title": types.Schema(type=types.Type.STRING)},
                             required=["reminder_id_or_title"],
+                        ),
+                    ),
+                    types.FunctionDeclaration(
+                        name="snooze_reminder",
+                        description="Snooze an active reminder by N minutes.",
+                        parameters=types.Schema(
+                            type=types.Type.OBJECT,
+                            properties={
+                                "reminder_id_or_title": types.Schema(type=types.Type.STRING),
+                                "snooze_minutes": types.Schema(type=types.Type.INTEGER),
+                            },
+                            required=["reminder_id_or_title"],
+                        ),
+                    ),
+                    types.FunctionDeclaration(
+                        name="check_calendar_availability",
+                        description="Find conflict-free calendar slots respecting working hours, focus windows, and lunch.",
+                        parameters=types.Schema(
+                            type=types.Type.OBJECT,
+                            properties={
+                                "target_date": types.Schema(type=types.Type.STRING),
+                                "duration_minutes": types.Schema(type=types.Type.INTEGER),
+                            },
                         ),
                     ),
                     types.FunctionDeclaration(
@@ -594,21 +1232,176 @@ class MiraOrchestrator:
                     ),
                     types.FunctionDeclaration(
                         name="browser_control",
-                        description="Execute Playwright browser automation (navigate, extract_text, click, fill_form, submit_form, open_tab, list_tabs).",
+                        description=(
+                            "Open and control Citro Labs ego lite browser in a new tab for ANY website, web search, "
+                            "or online lookup requested by the user. Use action='browse_and_fetch' with site (e.g. "
+                            "'youtube', 'flipkart', 'amazon', 'linkedin', 'huggingface.co', 'google', or any domain/brand), "
+                            "query='search terms', new_tab=True, sort_latest=bool, click_first=bool. Automatically finds and uses "
+                            "in-page search inputs on arbitrary sites and returns extracted live results. Sensitive actions "
+                            "(submit_form/purchase/delete/send_email/apply_job) still pause for approval."
+                        ),
                         parameters=types.Schema(
                             type=types.Type.OBJECT,
                             properties={
                                 "action": types.Schema(type=types.Type.STRING),
                                 "target_url": types.Schema(type=types.Type.STRING),
+                                "site": types.Schema(type=types.Type.STRING),
+                                "query": types.Schema(type=types.Type.STRING),
+                                "new_tab": types.Schema(type=types.Type.BOOLEAN),
+                                "sort_latest": types.Schema(type=types.Type.BOOLEAN),
+                                "click_first": types.Schema(type=types.Type.BOOLEAN),
                                 "selector": types.Schema(type=types.Type.STRING),
                             },
                             required=["action"],
                         ),
                     ),
                     types.FunctionDeclaration(
+                        name="plan_supervised_browser_task",
+                        description="Create and execute a policy-checked, fingerprint-approval-gated supervised browser workflow plan.",
+                        parameters=types.Schema(
+                            type=types.Type.OBJECT,
+                            properties={
+                                "title": types.Schema(type=types.Type.STRING),
+                                "instruction": types.Schema(type=types.Type.STRING),
+                                "domains": types.Schema(
+                                    type=types.Type.ARRAY,
+                                    items=types.Schema(type=types.Type.STRING),
+                                ),
+                                "mode": types.Schema(type=types.Type.STRING),
+                            },
+                            required=["title", "instruction"],
+                        ),
+                    ),
+                    types.FunctionDeclaration(
                         name="get_daily_summary",
                         description="Get today's logged activities, pending tasks, and focus recommendations.",
                         parameters=types.Schema(type=types.Type.OBJECT, properties={}),
+                    ),
+                    types.FunctionDeclaration(
+                        name="capture_work_update",
+                        description="Record a manual/voice work activity with provenance, optional outcome, and blocker extraction.",
+                        parameters=types.Schema(
+                            type=types.Type.OBJECT,
+                            properties={
+                                "summary": types.Schema(type=types.Type.STRING),
+                                "project_ref": types.Schema(type=types.Type.STRING),
+                                "outcome": types.Schema(type=types.Type.STRING),
+                                "blocker": types.Schema(type=types.Type.STRING),
+                            },
+                            required=["summary"],
+                        ),
+                    ),
+                    types.FunctionDeclaration(
+                        name="get_ranked_proactive_insights",
+                        description="Return weighted ranked proactive insights (blockers, stale checks, deadlines, unconfirmed work).",
+                        parameters=types.Schema(type=types.Type.OBJECT, properties={}),
+                    ),
+                    types.FunctionDeclaration(
+                        name="generate_weekly_work_summary",
+                        description="Generate an evidence-grounded weekly or quarterly/annual appraisal draft report.",
+                        parameters=types.Schema(
+                            type=types.Type.OBJECT,
+                            properties={"report_type": types.Schema(type=types.Type.STRING)},
+                        ),
+                    ),
+                    types.FunctionDeclaration(
+                        name="desktop_list_windows",
+                        description="Read-only: list visible open desktop windows with app names and bounds.",
+                        parameters=types.Schema(type=types.Type.OBJECT, properties={}),
+                    ),
+                    types.FunctionDeclaration(
+                        name="desktop_get_active_window",
+                        description="Read-only: inspect the currently focused desktop window.",
+                        parameters=types.Schema(type=types.Type.OBJECT, properties={}),
+                    ),
+                    types.FunctionDeclaration(
+                        name="desktop_capture_screen",
+                        description="Capture a screenshot of the active desktop or named window (automatically blocks protected/credential windows).",
+                        parameters=types.Schema(
+                            type=types.Type.OBJECT,
+                            properties={"window_title": types.Schema(type=types.Type.STRING)},
+                        ),
+                    ),
+                    types.FunctionDeclaration(
+                        name="desktop_find_control",
+                        description="Locate an accessible UI control by name/role (never invent raw coordinates).",
+                        parameters=types.Schema(
+                            type=types.Type.OBJECT,
+                            properties={
+                                "name": types.Schema(type=types.Type.STRING),
+                                "role": types.Schema(type=types.Type.STRING),
+                                "window_title": types.Schema(type=types.Type.STRING),
+                            },
+                            required=["name"],
+                        ),
+                    ),
+                    types.FunctionDeclaration(
+                        name="desktop_propose_action",
+                        description="Propose a desktop click/invoke/set_value action wrapped in a SHA-256 human approval gate (never executes immediately).",
+                        parameters=types.Schema(
+                            type=types.Type.OBJECT,
+                            properties={
+                                "action": types.Schema(type=types.Type.STRING),
+                                "window_title": types.Schema(type=types.Type.STRING),
+                                "target_name": types.Schema(type=types.Type.STRING),
+                                "target_role": types.Schema(type=types.Type.STRING),
+                                "value": types.Schema(type=types.Type.STRING),
+                            },
+                            required=["action", "window_title"],
+                        ),
+                    ),
+                    types.FunctionDeclaration(
+                        name="desktop_emergency_stop",
+                        description="Immediately cancel pending desktop approvals and browser runs.",
+                        parameters=types.Schema(
+                            type=types.Type.OBJECT,
+                            properties={"reason": types.Schema(type=types.Type.STRING)},
+                        ),
+                    ),
+                    types.FunctionDeclaration(
+                        name="browser_get_active_tab",
+                        description="Read the latest active browser tab shared by the ego lite companion extension.",
+                        parameters=types.Schema(type=types.Type.OBJECT, properties={}),
+                    ),
+                    types.FunctionDeclaration(
+                        name="browser_list_tabs",
+                        description="List all open non-incognito browser tabs automatically synced by the ego lite extension.",
+                        parameters=types.Schema(type=types.Type.OBJECT, properties={}),
+                    ),
+                    types.FunctionDeclaration(
+                        name="browser_switch_tab",
+                        description="Switch the active tab inside ego lite browser to a matching open tab title or URL.",
+                        parameters=types.Schema(
+                            type=types.Type.OBJECT,
+                            properties={"query": types.Schema(type=types.Type.STRING)},
+                            required=["query"],
+                        ),
+                    ),
+                    types.FunctionDeclaration(
+                        name="desktop_ocr_screen",
+                        description="Read visible on-screen text from the active window or a named window via local Windows OCR (blocks sensitive credential windows).",
+                        parameters=types.Schema(
+                            type=types.Type.OBJECT,
+                            properties={"window_title": types.Schema(type=types.Type.STRING)},
+                        ),
+                    ),
+                    types.FunctionDeclaration(
+                        name="desktop_switch_window",
+                        description="Bring an already-open desktop application window to the foreground by window title or process name.",
+                        parameters=types.Schema(
+                            type=types.Type.OBJECT,
+                            properties={"window_title": types.Schema(type=types.Type.STRING)},
+                            required=["window_title"],
+                        ),
+                    ),
+                    types.FunctionDeclaration(
+                        name="desktop_open_app",
+                        description="Open a local Windows desktop application (safe productivity apps launch directly; unrecognized apps ask approval; sensitive/system shells are blocked).",
+                        parameters=types.Schema(
+                            type=types.Type.OBJECT,
+                            properties={"app_name": types.Schema(type=types.Type.STRING)},
+                            required=["app_name"],
+                        ),
                     ),
                 ]
             )
@@ -646,6 +1439,11 @@ class MiraOrchestrator:
             temperature=self.settings.MIRA_TEXT_TEMPERATURE,
         )
 
+        max_tool_steps = 6
+        max_loop_seconds = 30.0
+        loop_t0 = time.monotonic()
+        steps_taken = 0
+        seen_signatures: set[str] = set()
         tool_records: list[ToolCallRecord] = []
         response = await client.aio.models.generate_content(
             model=self.settings.GEMINI_TEXT_MODEL,
@@ -653,16 +1451,32 @@ class MiraOrchestrator:
             config=config,
         )
 
-        for _ in range(3):
+        for _ in range(max_tool_steps):
             if not response.function_calls:
                 break
+            if (time.monotonic() - loop_t0) > max_loop_seconds:
+                return (
+                    f"{(response.text or '').strip()} [Stopped tool loop after {max_loop_seconds:.0f}s budget.]".strip(),
+                    tool_records,
+                )
 
             model_parts: list[types.Part] = []
             function_response_parts: list[types.Part] = []
+            aborted_duplicate = False
 
             for call in response.function_calls:
+                if steps_taken >= max_tool_steps:
+                    aborted_duplicate = True
+                    break
                 args = dict(call.args or {})
-                result = await self._execute_tool(db, user_id, call.name, args)
+                sig = f"{call.name}:{json.dumps(args, sort_keys=True, default=str)}"
+                if sig in seen_signatures:
+                    result = {"blocked": True, "error": "Duplicate repeated tool call prevented by loop guard."}
+                    aborted_duplicate = True
+                else:
+                    seen_signatures.add(sig)
+                    result = await self._execute_tool(db, user_id, call.name, args)
+                steps_taken += 1
                 tool_records.append(ToolCallRecord(name=call.name, arguments=args, result=result))
                 model_parts.append(types.Part.from_function_call(name=call.name, args=args))
                 function_response_parts.append(
@@ -671,6 +1485,12 @@ class MiraOrchestrator:
 
             contents.append(types.Content(role="model", parts=model_parts))
             contents.append(types.Content(role="user", parts=function_response_parts))
+
+            if aborted_duplicate:
+                return (
+                    "Stopped bounded tool loop cleanly after hitting step/retry guard.",
+                    tool_records,
+                )
 
             response = await client.aio.models.generate_content(
                 model=self.settings.GEMINI_TEXT_MODEL,
@@ -881,26 +1701,227 @@ class MiraOrchestrator:
                 parts.extend(str(c) for c in clarifications)  # type: ignore[attr-defined]
             return " ".join(parts) or "Captured.", tool_records
 
-        if lowered.startswith(("open http", "open url", "navigate to http", "browser open")):
-            import re
+        if "emergency stop" in lowered or "stop all desktop" in lowered or "stop all actions" in lowered:
+            res = await self._execute_tool(db, user_id, "desktop_emergency_stop", {"reason": user_message})
+            tool_records.append(ToolCallRecord(name="desktop_emergency_stop", arguments={}, result=res))
+            return f"Emergency stop active: {res.get('reason')}", tool_records
 
-            url_match = re.search(r"https?://\S+", user_message)
-            if url_match:
-                target = url_match.group(0).rstrip(".,)")
+        if "what windows" in lowered or "list windows" in lowered or "open windows" in lowered:
+            res = await self._execute_tool(db, user_id, "desktop_list_windows", {})
+            tool_records.append(ToolCallRecord(name="desktop_list_windows", arguments={}, result=res))
+            wins = res.get("windows", [])
+            if not wins:
+                return "No visible desktop windows reported on this host.", tool_records
+            lines = "\n".join(f"- [{w.get('process_name')}] {w.get('title')}" for w in wins[:8])
+            return f"Visible desktop windows ({res.get('count', len(wins))}):\n{lines}", tool_records
+
+        if "active window" in lowered or "current window" in lowered or "what app am i in" in lowered:
+            res = await self._execute_tool(db, user_id, "desktop_get_active_window", {})
+            tool_records.append(ToolCallRecord(name="desktop_get_active_window", arguments={}, result=res))
+            win = res.get("window") or {}
+            if not res.get("ok"):
+                return f"Active window unavailable: {res.get('message')}", tool_records
+            return f"Active window: **{win.get('title')}** (`{win.get('process_name')}`, bounds `{win.get('bounds')}`).", tool_records
+
+        if "active browser tab" in lowered or "extension tab" in lowered:
+            res = await self._execute_tool(db, user_id, "browser_get_active_tab", {})
+            tool_records.append(ToolCallRecord(name="browser_get_active_tab", arguments={}, result=res))
+            if not res.get("found"):
+                return str(res.get("message")), tool_records
+            return f"Active `{res.get('browser_name')}` tab: **{res.get('title')}** ({res.get('tab_url')})", tool_records
+
+        if "what tabs are open" in lowered or "open tabs" in lowered or "list tabs" in lowered or "all tabs" in lowered:
+            res = await self._execute_tool(db, user_id, "browser_list_tabs", {})
+            tool_records.append(ToolCallRecord(name="browser_list_tabs", arguments={}, result=res))
+            tabs = res.get("tabs", [])
+            if not tabs:
+                return "No synced open tabs from `ego lite` yet. Load `extensions/ego-lite-bridge` to auto-sync every tab.", tool_records
+            lines = "\n".join(
+                f"- {'[Active] ' if t.get('active') else ''}**{t.get('title') or t.get('domain')}** ({t.get('url')})"
+                for t in tabs[:12]
+            )
+            return f"Open synced browser tabs ({res.get('count', len(tabs))}):\n{lines}", tool_records
+
+        if lowered.startswith(("switch to tab ", "switch tab ", "go to tab ")):
+            q = user_message.split("tab", 1)[-1].strip(" :-")
+            res = await self._execute_tool(db, user_id, "browser_switch_tab", {"query": q})
+            tool_records.append(ToolCallRecord(name="browser_switch_tab", arguments={"query": q}, result=res))
+            return str(res.get("message") or f"Queued switch to tab matching '{q}'."), tool_records
+
+        if any(k in lowered for k in ("what is on my screen", "what's on my screen", "read screen", "ocr screen", "read active screen")):
+            res = await self._execute_tool(db, user_id, "desktop_ocr_screen", {})
+            tool_records.append(ToolCallRecord(name="desktop_ocr_screen", arguments={}, result=res))
+            if not res.get("ok"):
+                return f"Screen OCR unavailable: {res.get('message')}", tool_records
+            win = (res.get("window") or {}).get("title", "Active Screen")
+            snippet = str(res.get("text") or "").strip()[:800] or "(Screen captured, no readable text detected.)"
+            return f"**Screen OCR (`{win}`):**\n{snippet}", tool_records
+
+        if lowered.startswith(("switch to ", "focus window ", "switch window ")):
+            target_win = user_message
+            for pfx in ("switch window", "focus window", "switch to"):
+                if lowered.startswith(pfx):
+                    target_win = user_message[len(pfx) :].strip(" :-")
+                    break
+            res = await self._execute_tool(db, user_id, "desktop_switch_window", {"window_title": target_win})
+            tool_records.append(ToolCallRecord(name="desktop_switch_window", arguments={"window_title": target_win}, result=res))
+            return str(res.get("message") or f"Window switch attempted for '{target_win}'."), tool_records
+
+        for app_alias in ("notepad", "calculator", "calc", "paint", "mspaint", "explorer", "file explorer", "vscode", "vs code", "ego lite", "ego_lite"):
+            if lowered in {f"open {app_alias}", f"launch {app_alias}", f"start {app_alias}"} or lowered.startswith((f"open {app_alias} ", f"launch {app_alias} ")):
+                norm_app = {"file explorer": "explorer", "vs code": "code", "ego lite": "ego_lite"}.get(app_alias, app_alias)
+                res = await self._execute_tool(db, user_id, "desktop_open_app", {"app_name": norm_app})
+                tool_records.append(ToolCallRecord(name="desktop_open_app", arguments={"app_name": norm_app}, result=res))
+                return str(res.get("message") or f"Launched {norm_app}."), tool_records
+
+        browser_cmd = self._parse_browser_command(user_message)
+        if browser_cmd is not None:
+            res = await self._execute_tool(db, user_id, "browser_control", browser_cmd)
+            tool_records.append(
+                ToolCallRecord(name="browser_control", arguments=browser_cmd, result=res)
+            )
+            return f"Browser ({res['status']}): {res.get('result_summary') or browser_cmd.get('target_url') or browser_cmd.get('site')}", tool_records
+
+        if (
+            "where did we stop" in lowered
+            or "daily learning recommendation" in lowered
+            or "learning check-in" in lowered
+            or "what should i learn today" in lowered
+        ):
+            res = await self._execute_tool(db, user_id, "get_learning_companion_update", {})
+            tool_records.append(
+                ToolCallRecord(name="get_learning_companion_update", arguments={}, result=res)
+            )
+            recs = "\n".join(
+                f"- **{r['title']}** ({r['recommended_minutes']} mins): {r['reason']}"
+                for r in res.get("daily_recommendations", [])
+            )
+            return f"{res.get('friendly_greeting', '')}\n\n**Daily learning picks:**\n{recs}".strip(), tool_records
+
+        if (
+            lowered.startswith(("i want to learn ", "learn ", "need to learn ", "create learning roadmap"))
+            or "want to learn " in lowered
+        ):
+            topic_text = user_message.strip()
+            for marker in (
+                "create learning roadmap for",
+                "create a learning roadmap for",
+                "i want to learn",
+                "i need to learn",
+                "need to learn",
+                "want to learn",
+                "learn",
+            ):
+                idx = topic_text.lower().find(marker)
+                if idx != -1:
+                    topic_text = topic_text[idx + len(marker) :].strip(" :.-")
+                    break
+            topic_text = topic_text or "Amazon Cloud (AWS)"
+            res = await self._execute_tool(
+                db, user_id, "create_learning_roadmap", {"topic": topic_text, "target_days": 30}
+            )
+            tool_records.append(
+                ToolCallRecord(
+                    name="create_learning_roadmap",
+                    arguments={"topic": topic_text, "target_days": 30},
+                    result=res,
+                )
+            )
+            return (
+                f"Hey! I built a personalized **{res['target_days']}-day roadmap for {res['topic']}** "
+                f"with {res.get('resources_count', 0)} curated docs, hands-on labs, certifications, and workshops/events.\n\n"
+                f"**Where to start today:** {res.get('next_step', 'Phase 1 foundations')}\n\n"
+                f"{res.get('roadmap_markdown', '')[:700]}"
+            ), tool_records
+
+        if lowered.startswith(("explain ", "how do i use ")) and (
+            "use case" in lowered
+            or "daily" in lowered
+            or "my work" in lowered
+            or "for my role" in lowered
+            or "learning" in lowered
+        ):
+            concept = user_message.strip()
+            for prefix in ("explain ", "how do i use "):
+                if concept.lower().startswith(prefix):
+                    concept = concept[len(prefix) :].strip(" :?")
+                    break
+            res = await self._execute_tool(
+                db, user_id, "explain_learning_concept", {"concept": concept}
+            )
+            tool_records.append(
+                ToolCallRecord(name="explain_learning_concept", arguments={"concept": concept}, result=res)
+            )
+            if "error" in res:
+                return str(res["error"]), tool_records
+            return (
+                f"**{res['concept']} — tailored for your daily workflow**\n\n"
+                f"{res['why_it_matters_in_your_work']}\n\n"
+                f"**Your daily use case:** {res['daily_use_case_example']}\n\n"
+                f"**Quick check:** {res['check_question']}"
+            ), tool_records
+
+        if lowered.startswith(("log learning:", "completed topic:", "finished topic:")):
+            note = user_message.split(":", 1)[-1].strip() or "Completed topic milestone"
+            res = await self._execute_tool(
+                db, user_id, "log_learning_checkpoint", {"note": note, "milestone_step": note}
+            )
+            tool_records.append(
+                ToolCallRecord(name="log_learning_checkpoint", arguments={"note": note}, result=res)
+            )
+            if "error" in res:
+                return str(res["error"]), tool_records
+            return (
+                f"Nice work! Logged **{res['last_completed_step']}** on **{res['topic']}** "
+                f"({res['progress_percent']}% done) and saved it in Memory. "
+                f"Next up whenever you're ready: {res['next_step']}."
+            ), tool_records
+
+        if any(
+            k in lowered
+            for k in (
+                "sprint summary",
+                "project status",
+                "blocking the release",
+                "who has capacity",
+                "what changed in",
+                "release readiness",
+                "why is this sprint behind",
+            )
+        ):
+            audience = (
+                "executive"
+                if "executive" in lowered
+                else "developer"
+                if "standup" in lowered or "developer" in lowered
+                else "team_lead"
+            )
+            if "who has capacity" in lowered or "blocking" in lowered or "what changed" in lowered or "behind" in lowered:
                 res = await self._execute_tool(
-                    db,
-                    user_id,
-                    "browser_control",
-                    {"action": "navigate", "target_url": target},
+                    db, user_id, "answer_project_delivery_question", {"question": user_message}
                 )
                 tool_records.append(
                     ToolCallRecord(
-                        name="browser_control",
-                        arguments={"action": "navigate", "target_url": target},
+                        name="answer_project_delivery_question",
+                        arguments={"question": user_message},
                         result=res,
                     )
                 )
-                return f"Browser ({res['status']}): {res.get('summary') or target}", tool_records
+                if "error" in res:
+                    return str(res["error"]), tool_records
+                return f"{res['answer']}\nCitations: {', '.join(res.get('citations', []))}", tool_records
+            res = await self._execute_tool(db, user_id, "get_project_delivery_brief", {"audience": audience})
+            tool_records.append(
+                ToolCallRecord(name="get_project_delivery_brief", arguments={"audience": audience}, result=res)
+            )
+            if "error" in res:
+                return str(res["error"]), tool_records
+            return (
+                f"{res['summary']}\n\n**Verified Facts:** "
+                + "; ".join(res.get("verified_facts", []))
+                + "\n**AI Suggestions:** "
+                + "; ".join(res.get("ai_suggestions", []))
+            ), tool_records
 
         if intent == "daily_summary":
             res = await self._execute_tool(db, user_id, "get_daily_summary", {})

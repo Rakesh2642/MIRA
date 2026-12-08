@@ -7,10 +7,11 @@ from app.models.core import Task
 
 ALLOWED_TASK_TRANSITIONS: dict[str, set[str]] = {
     "proposed": {"open", "pending", "cancelled"},
-    "pending": {"open", "in_progress", "blocked", "completed", "cancelled"},
-    "open": {"in_progress", "blocked", "completed", "cancelled"},
-    "in_progress": {"open", "blocked", "completed", "cancelled"},
-    "blocked": {"open", "in_progress", "completed", "cancelled"},
+    "pending": {"open", "in_progress", "blocked", "ready_for_qa", "completed", "cancelled"},
+    "open": {"in_progress", "blocked", "ready_for_qa", "completed", "cancelled"},
+    "in_progress": {"open", "blocked", "ready_for_qa", "completed", "cancelled"},
+    "blocked": {"open", "in_progress", "ready_for_qa", "completed", "cancelled"},
+    "ready_for_qa": {"in_progress", "blocked", "completed"},
     "completed": set(),  # Reopened only when explicit_reopen=True
     "cancelled": set(),
 }
@@ -32,7 +33,13 @@ async def create_task(
     deadline_at: datetime | None = None,
     is_hard_deadline: bool = False,
     depends_on_task_id: str | None = None,
+    ticket_key: str = "",
+    task_type: str = "task",
+    required_skills: list[str] | None = None,
+    assignee_name: str = "",
 ) -> Task:
+    import json
+
     normalized_scope = scope.upper() if scope.upper() in {"WORK", "PERSONAL", "SHARED", "UNCLASSIFIED"} else "UNCLASSIFIED"
     task = Task(
         user_id=user_id,
@@ -50,6 +57,10 @@ async def create_task(
         deadline_at=deadline_at,
         is_hard_deadline=is_hard_deadline,
         depends_on_task_id=depends_on_task_id,
+        ticket_key=ticket_key.strip().upper(),
+        task_type=task_type.strip() or "task",
+        required_skills_json=json.dumps(required_skills or []),
+        assignee_name=assignee_name.strip(),
     )
     db.add(task)
     await db.commit()

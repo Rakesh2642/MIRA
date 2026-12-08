@@ -1,0 +1,16 @@
+{
+  "permissions": [
+    "screen_read",
+    "window_read",
+    "file_read",
+    "file_write",
+    "mouse_control",
+    "keyboard_control",
+    "browser_control",
+    "shell_execution",
+    "application_launch",
+    "microphone_access"
+  ],
+  "modes": ["enabled", "disabled", "ask"],
+  "notes": "A webpage cannot grant itself these permissions. The Tauri Rust security gateway is the only writer."
+}

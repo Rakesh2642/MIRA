@@ -119,6 +119,10 @@ export function AgentSessionProvider({
               autoGainControl: true,
             },
           }}
+          onError={(err) => {
+            setError(err.message);
+            setConnected(false);
+          }}
           onDisconnected={disconnect}
         >
           <SessionDataSync onDataChanged={onDataChanged}>

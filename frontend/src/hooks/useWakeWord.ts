@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { miraApi, ToolCallRecord } from "@/lib/api";
 
 export type WakeStatus = "off" | "standby" | "listening" | "processing" | "speaking";
+export type WakeEngineMode = "webspeech" | "whisper_mic";
 
 export interface VoiceCommandLog {
   id: string;
@@ -79,6 +80,8 @@ export function useWakeWordListener({
 }) {
   const [enabled, setEnabled] = useState(false);
   const [supported, setSupported] = useState(true);
+  const [engineMode, setEngineMode] = useState<WakeEngineMode>("webspeech");
+  const [recordingClip, setRecordingClip] = useState(false);
   const [status, setStatus] = useState<WakeStatus>("off");
   const [liveTranscript, setLiveTranscript] = useState("");
   const [lastError, setLastError] = useState<string | null>(null);
@@ -90,6 +93,12 @@ export function useWakeWordListener({
   const recRef = useRef<SpeechRecognitionInstance | null>(null);
   const busyRef = useRef(false);
 
+  // Whisper VAD & Push-to-Talk fallback refs (used automatically in ego lite when Web Speech throws "network")
+  const vadTimerRef = useRef<number | null>(null);
+  const vadStreamRef = useRef<MediaStream | null>(null);
+  const clipRecorderRef = useRef<MediaRecorder | null>(null);
+  const clipStreamRef = useRef<MediaStream | null>(null);
+
   const getRecognitionCtor = (): SpeechRecognitionCtor | null => {
     if (typeof window === "undefined") return null;
     const w = window as unknown as {
@@ -100,7 +109,15 @@ export function useWakeWordListener({
   };
 
   useEffect(() => {
-    setSupported(getRecognitionCtor() !== null);
+    const hasWebSpeech = getRecognitionCtor() !== null;
+    const hasMic =
+      typeof navigator !== "undefined" &&
+      Boolean(navigator.mediaDevices?.getUserMedia) &&
+      typeof MediaRecorder !== "undefined";
+    setSupported(hasWebSpeech || hasMic);
+    if (!hasWebSpeech && hasMic) {
+      setEngineMode("whisper_mic");
+    }
   }, []);
 
   const speakText = useCallback(
@@ -181,8 +198,19 @@ export function useWakeWordListener({
         );
       }
     },
-    [onDataChanged, speakReplies, speakText]
+    [onDataChanged, speakText]
   );
+
+  const stopWhisperVad = useCallback(() => {
+    if (vadTimerRef.current !== null) {
+      window.clearTimeout(vadTimerRef.current);
+      vadTimerRef.current = null;
+    }
+    if (vadStreamRef.current) {
+      vadStreamRef.current.getTracks().forEach((t) => t.stop());
+      vadStreamRef.current = null;
+    }
+  }, []);
 
   const stopListening = useCallback(() => {
     enabledRef.current = false;
@@ -197,15 +225,104 @@ export function useWakeWordListener({
       }
       recRef.current = null;
     }
-  }, []);
+    stopWhisperVad();
+  }, [stopWhisperVad]);
+
+  const startWhisperVadLoop = useCallback(async () => {
+    if (
+      typeof navigator === "undefined" ||
+      !navigator.mediaDevices?.getUserMedia ||
+      typeof MediaRecorder === "undefined"
+    ) {
+      setSupported(false);
+      setLastError(
+        "Microphone capture unavailable; use the text command bar or LiveKit Voice Studio."
+      );
+      stopListening();
+      return;
+    }
+
+    setEngineMode("whisper_mic");
+    setLastError(
+      'Web Speech offline in this browser — switched automatically to MIRA Local Whisper Mic ("Hey MIRA...").'
+    );
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!enabledRef.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      vadStreamRef.current = stream;
+
+      const recordNextWindow = () => {
+        if (!enabledRef.current || !vadStreamRef.current) return;
+        const mime = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+          ? "audio/webm;codecs=opus"
+          : MediaRecorder.isTypeSupported("audio/webm")
+          ? "audio/webm"
+          : "";
+        const recorder = mime
+          ? new MediaRecorder(vadStreamRef.current, { mimeType: mime })
+          : new MediaRecorder(vadStreamRef.current);
+        const chunks: BlobPart[] = [];
+        recorder.ondataavailable = (ev) => {
+          if (ev.data.size > 0) chunks.push(ev.data);
+        };
+        recorder.onstop = async () => {
+          if (!enabledRef.current) return;
+          if (!busyRef.current && chunks.length > 0) {
+            const blob = new Blob(chunks, { type: mime || "audio/webm" });
+            if (blob.size > 2048) {
+              try {
+                const tr = await miraApi.transcribeVoice(blob);
+                const text = (tr.text_normalized || tr.text_raw || "").trim();
+                if (text) {
+                  setLiveTranscript(text);
+                  const wakeMatch = WAKE_REGEX.exec(text);
+                  if (wakeMatch) {
+                    const remainder = (wakeMatch[1] || "").trim();
+                    playGentleChime();
+                    if (remainder.length >= 2) {
+                      await dispatchCommand(remainder);
+                    } else {
+                      awaitingCommandRef.current = true;
+                      setStatus("listening");
+                    }
+                  } else if (awaitingCommandRef.current && text.length >= 2) {
+                    await dispatchCommand(text);
+                  }
+                }
+              } catch {
+                // Keep listening quietly across silent windows
+              }
+            }
+          }
+          if (enabledRef.current) {
+            vadTimerRef.current = window.setTimeout(recordNextWindow, 120);
+          }
+        };
+        try {
+          recorder.start();
+          vadTimerRef.current = window.setTimeout(() => {
+            if (recorder.state === "recording") {
+              recorder.stop();
+            }
+          }, 3600);
+        } catch {
+          // Ignore transient recorder start error
+        }
+      };
+
+      recordNextWindow();
+    } catch {
+      setLastError("Microphone permission denied; allow mic access in ego lite or use text input.");
+      stopListening();
+    }
+  }, [dispatchCommand, stopListening]);
 
   const startListening = useCallback(() => {
     const Ctor = getRecognitionCtor();
-    if (!Ctor) {
-      setSupported(false);
-      setLastError("Browser SpeechRecognition unavailable; use Studio mic or text test below.");
-      return;
-    }
     setLastError(null);
     enabledRef.current = true;
     setEnabled(true);
@@ -214,6 +331,13 @@ export function useWakeWordListener({
     if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "default") {
       void Notification.requestPermission().catch(() => undefined);
     }
+
+    if (!Ctor) {
+      void startWhisperVadLoop();
+      return;
+    }
+
+    setEngineMode("webspeech");
 
     const startEngine = () => {
       if (!enabledRef.current) return;
@@ -255,14 +379,26 @@ export function useWakeWordListener({
       };
 
       rec.onerror = (ev) => {
-        if (ev.error === "not-allowed" || ev.error === "service-not-allowed") {
+        if (ev.error === "not-allowed") {
           setLastError("Microphone permission required for hands-free 'Hey MIRA'.");
           stopListening();
+          return;
+        }
+        // Citro Labs ego lite & unbranded Chromium browsers return "network" / "service-not-allowed"
+        // because Google's proprietary Web Speech key is absent -> fall back to Local Whisper ASR.
+        if (ev.error === "network" || ev.error === "service-not-allowed") {
+          recRef.current = null;
+          try {
+            rec.stop();
+          } catch {
+            // ignore
+          }
+          void startWhisperVadLoop();
         }
       };
 
       rec.onend = () => {
-        if (enabledRef.current) {
+        if (enabledRef.current && recRef.current === rec) {
           setTimeout(() => startEngine(), 250);
         }
       };
@@ -275,7 +411,7 @@ export function useWakeWordListener({
     };
 
     startEngine();
-  }, [dispatchCommand, stopListening]);
+  }, [dispatchCommand, startWhisperVadLoop, stopListening]);
 
   const toggleListening = useCallback(() => {
     if (enabledRef.current) {
@@ -284,6 +420,76 @@ export function useWakeWordListener({
       startListening();
     }
   }, [startListening, stopListening]);
+
+  const toggleLocalMic = useCallback(async () => {
+    // 1-click direct Whisper Push-to-Talk turn (no wake word required — works natively in ego lite)
+    if (clipRecorderRef.current && clipRecorderRef.current.state === "recording") {
+      clipRecorderRef.current.stop();
+      setRecordingClip(false);
+      return;
+    }
+
+    if (
+      typeof navigator === "undefined" ||
+      !navigator.mediaDevices?.getUserMedia ||
+      typeof MediaRecorder === "undefined"
+    ) {
+      setLastError("Microphone recording is unavailable in this browser context.");
+      return;
+    }
+
+    setLastError(null);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      clipStreamRef.current = stream;
+      const mime = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+        ? "audio/webm;codecs=opus"
+        : MediaRecorder.isTypeSupported("audio/webm")
+        ? "audio/webm"
+        : "";
+      const recorder = mime
+        ? new MediaRecorder(stream, { mimeType: mime })
+        : new MediaRecorder(stream);
+      clipRecorderRef.current = recorder;
+      const chunks: BlobPart[] = [];
+      recorder.ondataavailable = (ev) => {
+        if (ev.data.size > 0) chunks.push(ev.data);
+      };
+      recorder.onstop = async () => {
+        setRecordingClip(false);
+        clipStreamRef.current?.getTracks().forEach((t) => t.stop());
+        clipStreamRef.current = null;
+        clipRecorderRef.current = null;
+        if (chunks.length === 0) return;
+        setStatus("processing");
+        try {
+          const blob = new Blob(chunks, { type: mime || "audio/webm" });
+          const tr = await miraApi.transcribeVoice(blob);
+          const text = (tr.text_normalized || tr.text_raw || "").trim();
+          if (!text) {
+            setLastError("No speech detected in recording — please try again.");
+            setStatus(enabledRef.current ? "standby" : "off");
+            return;
+          }
+          const stripped = text.replace(/^(?:hey|hi|ok|okay)\s+mira[,:\s]*/i, "").trim();
+          await dispatchCommand(stripped || text);
+        } catch (err) {
+          setLastError(
+            err instanceof Error ? err.message : "Local Whisper transcription failed."
+          );
+          setStatus(enabledRef.current ? "standby" : "off");
+        }
+      };
+
+      setRecordingClip(true);
+      setStatus("listening");
+      setLiveTranscript("Recording via Local Whisper — click again to send...");
+      recorder.start();
+    } catch {
+      setRecordingClip(false);
+      setLastError("Microphone access denied in browser.");
+    }
+  }, [dispatchCommand]);
 
   useEffect(() => {
     return () => {
@@ -295,17 +501,22 @@ export function useWakeWordListener({
           // ignore cleanup
         }
       }
+      stopWhisperVad();
+      clipStreamRef.current?.getTracks().forEach((t) => t.stop());
     };
-  }, []);
+  }, [stopWhisperVad]);
 
   return {
     enabled,
     supported,
+    engineMode,
+    recordingClip,
     status,
     liveTranscript,
     lastError,
     logs,
     toggleListening,
+    toggleLocalMic,
     triggerManualCommand: dispatchCommand,
   };
 }

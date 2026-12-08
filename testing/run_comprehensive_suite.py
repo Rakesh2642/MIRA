@@ -492,6 +492,16 @@ async def run_all_tests() -> int:
         await runner.time_api(client, m_prod, "PATCH", f"/api/v1/tasks/{clinic_tid}", "Transition task status -> in_progress", headers=h1, json_body={"status": "in_progress"})
         await runner.time_api(client, m_prod, "POST", f"/api/v1/tasks/{direct_tid}/complete", "Complete task directly", headers=h1)
         await runner.time_api(client, m_prod, "GET", f"/api/v1/projects/{proj_id}/state", "Compute Project State projection", headers=h1)
+        await runner.time_api(client, m_prod, "GET", "/api/v1/projects/team", "List Delivery Team Skills & Capacity", headers=h1)
+        rec_r = await runner.time_api(client, m_prod, "POST", f"/api/v1/projects/{proj_id}/tasks/{direct_tid}/recommend-assignee", "AI Recommend Task Assignee & Reviewer", headers=h1)
+        await runner.time_api(client, m_prod, "POST", f"/api/v1/projects/recommendations/{rec_r.json()['id']}/decide", "Human Approve Task Assignment", headers=h1, json_body={"approved": True})
+        await runner.time_api(client, m_prod, "POST", f"/api/v1/projects/{proj_id}/github/events", "Ingest GitHub PR Merge Event", headers=h1, json_body={"event_type": "pull_request.closed", "pr_number": 99, "title": "Merge bench fix", "merged": True, "ci_status": "passing"})
+        await runner.time_api(client, m_prod, "GET", f"/api/v1/projects/{proj_id}/intelligence", "Compute Live Delivery Intelligence & Metrics", headers=h1)
+        await runner.time_api(client, m_prod, "POST", f"/api/v1/projects/{proj_id}/status-update", "Generate Executive Audience Status Update", headers=h1, json_body={"audience": "executive"})
+        await runner.time_api(client, m_prod, "POST", f"/api/v1/projects/{proj_id}/docs/generate", "Generate Repo-Cited Technical Documentation", headers=h1, json_body={"doc_type": "api_docs", "focus_query": "projects"})
+        await runner.time_api(client, m_prod, "POST", f"/api/v1/projects/{proj_id}/code-assist", "Run Repo-Contextual Code Assist (Debug)", headers=h1, json_body={"mode": "debug", "prompt": "500 duplicate payment on refresh"})
+        await runner.time_api(client, m_prod, "POST", f"/api/v1/projects/{proj_id}/ask", "Ask AI Delivery Copilot Q&A", headers=h1, json_body={"question": "Who has capacity?"})
+        await runner.time_api(client, m_prod, "GET", f"/api/v1/projects/{proj_id}/audit", "Fetch Delivery Copilot Audit Trail", headers=h1)
 
         note_p = await runner.time_api(client, m_prod, "POST", "/api/v1/notes", "Create PERSONAL note", headers=h1, json_body={"body": "Buy fruit\nCall bank", "scope": "PERSONAL"}, expected_status=201)
         await runner.time_api(client, m_prod, "GET", "/api/v1/notes", "Query scoped WORK notes", headers=h1, params={"scope": "WORK"})
@@ -523,9 +533,17 @@ async def run_all_tests() -> int:
         await runner.time_api(client, m_prod, "POST", f"/api/v1/interviews/{iv_id}/answer", "Evaluate Interview Answer", headers=h1, json_body={"question_id": qid, "answer": "Async handlers prevent blocking."})
         await runner.time_api(client, m_prod, "GET", f"/api/v1/interviews/{iv_id}", "Fetch Interview Detail", headers=h1)
 
-        goal = await runner.time_api(client, m_prod, "POST", "/api/v1/learning/goals", "Create Learning Goal", headers=h1, json_body={"topic": "pgvector", "target_days": 14}, expected_status=201)
+        await runner.time_api(client, m_prod, "GET", "/api/v1/learning/profile", "Get Learner Profile", headers=h1)
+        await runner.time_api(client, m_prod, "PUT", "/api/v1/learning/profile", "Update Learner Profile stack", headers=h1, json_body={"role": "Data Engineer", "primary_tools": ["Python", "Databricks"]})
+        goal = await runner.time_api(client, m_prod, "POST", "/api/v1/learning/goals", "Create Learning Goal & Roadmap", headers=h1, json_body={"topic": "pgvector", "target_days": 14}, expected_status=201)
+        goal_id = goal.json()["id"]
         await runner.time_api(client, m_prod, "GET", "/api/v1/learning/goals", "List Learning Goals", headers=h1)
-        await runner.time_api(client, m_prod, "POST", f"/api/v1/learning/goals/{goal.json()['id']}/progress", "Log Learning Progress", headers=h1, json_body={"note": "Read HNSW", "minutes_spent": 30, "progress_delta": 20})
+        await runner.time_api(client, m_prod, "POST", f"/api/v1/learning/goals/{goal_id}/approve", "Approve Learning Roadmap", headers=h1, json_body={"approved": True})
+        await runner.time_api(client, m_prod, "POST", f"/api/v1/learning/goals/{goal_id}/explain", "Explain Concept in User Work Context", headers=h1, json_body={"concept": "HNSW Indexing"})
+        await runner.time_api(client, m_prod, "POST", f"/api/v1/learning/goals/{goal_id}/lab", "Generate Guided Hands-On Lab", headers=h1, json_body={"focus_topic": "pgvector setup"})
+        await runner.time_api(client, m_prod, "POST", f"/api/v1/learning/goals/{goal_id}/checkpoint", "Save Learning Checkpoint to Memory", headers=h1, json_body={"note": "Completed HNSW Lab", "minutes_spent": 30, "progress_delta": 20})
+        await runner.time_api(client, m_prod, "POST", f"/api/v1/learning/goals/{goal_id}/progress", "Log Learning Progress", headers=h1, json_body={"note": "Read HNSW", "minutes_spent": 30, "progress_delta": 20})
+        await runner.time_api(client, m_prod, "GET", "/api/v1/learning/companion", "Get Calendar-Aware Learning Companion Brief", headers=h1)
 
         await runner.time_api(client, m_prod, "POST", "/api/v1/documents/upload", "Upload & extract document", headers=h1, files={"file": ("bench.txt", b"MIRA uses PostgreSQL and FastAPI.", "text/plain")}, expected_status=201)
         await runner.time_api(client, m_prod, "GET", "/api/v1/documents", "List Documents", headers=h1)
@@ -540,12 +558,31 @@ async def run_all_tests() -> int:
         rem = await runner.time_api(client, m_prod, "POST", "/api/v1/reminders", "Schedule Reminder (in_minutes=0 immediate due)", headers=h1, json_body={"title": "Standup", "in_minutes": 0}, expected_status=201)
         await runner.time_api(client, m_prod, "GET", "/api/v1/reminders", "List Reminders", headers=h1)
         await runner.time_api(client, m_prod, "GET", "/api/v1/reminders/due", "Fetch Due / Triggered Reminders", headers=h1, assert_fn=lambda d: (len(d) >= 1, f"due={len(d)}"))
+        await runner.time_api(client, m_prod, "POST", f"/api/v1/reminders/{rem.json()['id']}/snooze", "Snooze Reminder (+15m)", headers=h1, json_body={"snooze_minutes": 15})
         await runner.time_api(client, m_prod, "POST", f"/api/v1/reminders/{rem.json()['id']}/complete", "Complete Reminder", headers=h1)
         await runner.time_api(client, m_prod, "DELETE", f"/api/v1/reminders/{rem.json()['id']}", "Delete Reminder permanently", headers=h1)
+        await runner.time_api(client, m_prod, "POST", "/api/v1/assistant/interpret", "Interpret NL Recurring Schedule (RFC 5545)", headers=h1, json_body={"message": "Remind me to review metrics every Monday and Wednesday at 7 PM"})
+        await runner.time_api(client, m_prod, "POST", "/api/v1/calendar/availability", "Check Conflict-Free Availability Slots", headers=h1, json_body={"duration_minutes": 30})
+        fu_r = await runner.time_api(client, m_prod, "POST", "/api/v1/followups", "Create Business-Day Follow-Up Rule", headers=h1, json_body={"title": "Vendor Follow-up", "recipient": "ops@example.com", "wait_business_days": 2}, expected_status=201)
+        await runner.time_api(client, m_prod, "POST", f"/api/v1/followups/{fu_r.json()['id']}/evaluate", "Evaluate Follow-up & Generate Draft", headers=h1, json_body={"force_deadline_elapsed": True})
+        await runner.time_api(client, m_prod, "GET", "/api/v1/scheduling/approvals", "List Pending Scheduling Approvals", headers=h1)
+        await runner.time_api(client, m_prod, "GET", "/api/v1/scheduling/metrics", "Fetch Scheduling Delivery Ledger & Metrics", headers=h1)
         await runner.time_api(client, m_prod, "POST", "/api/v1/diagnostics/search", "Read-only diagnostics codebase search", headers=h1, json_body={"query": "check_due_reminders", "folder": "backend"})
         await runner.time_api(client, m_prod, "POST", "/api/v1/diagnostics/read", "Read-only diagnostics source slice", headers=h1, json_body={"path": "backend/app/modules/reminders/service.py", "start_line": 1, "end_line": 30})
         await runner.time_api(client, m_prod, "POST", "/api/v1/diagnostics/inspect", "Read-only diagnostics full issue inspection", headers=h1, json_body={"issue": "why didn't my 3pm reminder fire?"})
         await runner.time_api(client, m_prod, "GET", "/api/v1/insights", "Generate Proactive Insights", headers=h1)
+        wa_r = await runner.time_api(client, m_prod, "POST", "/api/v1/work-activities", "Capture Manual/Voice Work Activity with Blocker Detection", headers=h1, json_body={"summary": "Fixed refresh query; blocked waiting for review", "outcome": "Verified locally"}, expected_status=201)
+        wa_id = wa_r.json()["activity"]["id"]
+        await runner.time_api(client, m_prod, "PATCH", f"/api/v1/work-activities/{wa_id}", "Confirm Captured Work Activity", headers=h1, json_body={"verification_status": "confirmed"})
+        await runner.time_api(client, m_prod, "GET", "/api/v1/blockers", "List Extracted Blockers", headers=h1)
+        rnk_r = await runner.time_api(client, m_prod, "GET", "/api/v1/insights/ranked", "Compute Weighted Ranked Proactive Insights", headers=h1)
+        if rnk_r.json():
+            await runner.time_api(client, m_prod, "POST", f"/api/v1/insights/{rnk_r.json()[0]['id']}/feedback", "Accept Ranked Insight", headers=h1, json_body={"action": "accept"})
+        cl_r = await runner.time_api(client, m_prod, "POST", "/api/v1/claims", "Draft Grounded Achievement Claim", headers=h1, json_body={"title": "Query Optimization", "claim_text": "Resolved refresh bug", "evidence_ids": [wa_id]}, expected_status=201)
+        await runner.time_api(client, m_prod, "PATCH", f"/api/v1/claims/{cl_r.json()['id']}", "Confirm Grounded Claim", headers=h1, json_body={"verification_status": "confirmed"})
+        rep_r = await runner.time_api(client, m_prod, "POST", "/api/v1/reports/weekly/generate", "Generate Evidence-Backed Weekly Report", headers=h1, json_body={"timezone": "Asia/Kolkata"}, expected_status=201)
+        await runner.time_api(client, m_prod, "POST", f"/api/v1/reports/{rep_r.json()['id']}/confirm", "Confirm Weekly Report Version", headers=h1)
+        await runner.time_api(client, m_prod, "GET", f"/api/v1/reports/{rep_r.json()['id']}/export-docx", "Export Weekly Report DOCX", headers=h1)
 
         # Personal Gmail, ego lite Browser Automation & ALL 13 MCP Tools
         await runner.time_api(client, m_prod, "POST", "/api/v1/integrations/google/connect-local", "Connect Personal Gmail (Zero-Cost)", headers=h1, json_body={"account_email": "rakesh.personal@gmail.com"})
@@ -559,6 +596,18 @@ async def run_all_tests() -> int:
         auto_g = await runner.time_api(client, m_prod, "POST", "/api/v1/automation/execute", "Queue sensitive ego lite form action", headers=h1, json_body={"action": "submit_form", "target_url": "https://example.com"})
         await runner.time_api(client, m_prod, "POST", f"/api/v1/automation/{auto_g.json()['id']}/confirm", "Reject queued automation safely", headers=h1, json_body={"approved": False})
         await runner.time_api(client, m_prod, "GET", "/api/v1/automation/logs", "List browser automation logs", headers=h1)
+        await runner.time_api(client, m_prod, "PUT", "/api/v1/automation/permissions/domains", "Grant allowed HTTPS domain permission", headers=h1, json_body={"domain": "supplier-a.example", "permission_level": "supervised"})
+        await runner.time_api(client, m_prod, "GET", "/api/v1/automation/permissions/domains", "List domain permissions", headers=h1)
+        sup_t = await runner.time_api(client, m_prod, "POST", "/api/v1/automation/tasks", "Create Supervised Browser Task", headers=h1, json_body={"title": "Collect supplier quotes", "instruction": "Extract quote & prepare submit", "mode": "supervised", "domains": ["supplier-a.example"]}, expected_status=201)
+        sup_tid = sup_t.json()["id"]
+        await runner.time_api(client, m_prod, "POST", f"/api/v1/automation/tasks/{sup_tid}/plan", "Generate & Policy-Check Typed Plan", headers=h1)
+        sup_r = await runner.time_api(client, m_prod, "POST", f"/api/v1/automation/tasks/{sup_tid}/runs", "Run Supervised Workflow to Approval Gate", headers=h1, json_body={})
+        sup_rid = sup_r.json()["run_id"]
+        appr_obj = sup_r.json()["approvals"][0]
+        await runner.time_api(client, m_prod, "POST", f"/api/v1/automation/approvals/{appr_obj['approval_id']}/decision", "Approve Exact Fingerprint Payload", headers=h1, json_body={"decision": "approve", "action_fingerprint": appr_obj["action_fingerprint"]})
+        await runner.time_api(client, m_prod, "GET", f"/api/v1/automation/runs/{sup_rid}/artifacts", "Fetch Redacted Automation Artifacts", headers=h1)
+        await runner.time_api(client, m_prod, "GET", "/api/v1/automation/templates", "List Automation Workflow Templates", headers=h1)
+        await runner.time_api(client, m_prod, "GET", "/api/v1/automation/audit", "List Supervised Automation Audit Trail", headers=h1)
 
         await runner.time_api(client, m_prod, "GET", "/api/v1/integrations/mcp/tools", "List all 13 MCP Server tools", assert_fn=lambda d: (len(d) == 13, f"count={len(d)}"))
 

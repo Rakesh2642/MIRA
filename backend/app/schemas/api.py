@@ -141,10 +141,14 @@ class TaskCreate(BaseModel):
     scope: str = "UNCLASSIFIED"
     importance: int = Field(default=3, ge=1, le=5)
     urgency: int = Field(default=3, ge=1, le=5)
-    estimated_minutes: int = Field(default=30, ge=5, le=480)
+    estimated_minutes: int = Field(default=30, ge=5, le=4800)
     deadline_at: datetime | None = None
     is_hard_deadline: bool = False
     depends_on_task_id: str | None = None
+    ticket_key: str = ""
+    task_type: str = "task"
+    required_skills: list[str] = Field(default_factory=list)
+    assignee_name: str = ""
 
 
 class TaskOut(BaseModel):
@@ -162,6 +166,15 @@ class TaskOut(BaseModel):
     flexibility: str = "flexible"
     deadline_at: datetime | None = None
     is_hard_deadline: bool = False
+    ticket_key: str = ""
+    task_type: str = "task"
+    required_skills_json: str = "[]"
+    assignee_name: str = ""
+    reviewer_name: str = ""
+    linked_branch: str = ""
+    linked_pr_number: int | None = None
+    ci_status: str = "none"
+    blocker_reason: str = ""
     version: int = 1
     source_message_id: str | None = None
     completion_evidence: str | None = None
@@ -272,6 +285,11 @@ class InterviewOut(BaseModel):
 class LearningGoalCreate(BaseModel):
     topic: str = Field(..., min_length=1, max_length=255)
     target_days: int = Field(default=30, ge=1, le=365)
+    target_outcome: str = "practical_skill"
+    current_level: str = "beginner"
+    daily_minutes: int = Field(default=30, ge=10, le=240)
+    cost_preference: str = "free_first"
+    include_live_search: bool = False
 
 
 class LearningProgressCreate(BaseModel):
@@ -283,9 +301,43 @@ class LearningProgressCreate(BaseModel):
 class LearningProgressOut(BaseModel):
     id: str
     note: str
+    evidence_type: str = "note"
+    milestone_step: str = ""
     minutes_spent: int
     progress_delta: int
     created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class LearningResourceOut(BaseModel):
+    id: str
+    goal_id: str
+    title: str
+    provider: str
+    resource_type: str
+    url: str
+    level: str
+    cost_notes: str
+    prerequisites: str
+    duration_notes: str
+    relevance_reason: str
+    verified_status: str
+    event_date: str | None = None
+    last_checked_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class LearnerSkillStateOut(BaseModel):
+    id: str
+    goal_id: str
+    skill_name: str
+    mastery_state: str
+    confidence: float
+    evidence_summary: str
+    last_assessed_at: datetime | None = None
+    next_review_at: datetime | None = None
 
     model_config = {"from_attributes": True}
 
@@ -294,11 +346,26 @@ class LearningGoalOut(BaseModel):
     id: str
     topic: str
     target_days: int
+    target_outcome: str = "practical_skill"
+    current_level: str = "beginner"
+    daily_minutes: int = 30
+    cost_preference: str = "free_first"
     roadmap_markdown: str | None
+    phases_json: str = "[]"
+    roadmap_version: int = 1
+    roadmap_approved: bool = False
+    current_topic: str = ""
+    last_completed_step: str = ""
+    next_step: str = ""
+    blocker_note: str = ""
+    reminder_enabled: bool = True
     progress_percent: int
     status: str
+    last_studied_at: datetime | None = None
     created_at: datetime
     progress_entries: list[LearningProgressOut] = Field(default_factory=list)
+    resources: list[LearningResourceOut] = Field(default_factory=list)
+    skill_states: list[LearnerSkillStateOut] = Field(default_factory=list)
 
     model_config = {"from_attributes": True}
 
@@ -307,6 +374,12 @@ class ProjectCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=255)
     description: str | None = None
     objectives: str | None = None
+    business_outcome: str | None = None
+    sprint_name: str = "Sprint 1"
+    start_date: str | None = None
+    deadline: str | None = None
+    budget_notes: str = ""
+    epics: list[str] = Field(default_factory=list)
     tech_notes: str | None = None
     github_repo: str | None = None
 
@@ -329,6 +402,15 @@ class ProjectOut(BaseModel):
     name: str
     description: str | None
     objectives: str | None
+    business_outcome: str | None = None
+    sprint_name: str = "Sprint 1"
+    start_date: str | None = None
+    deadline: str | None = None
+    health_status: str = "on_track"
+    risk_summary: str = ""
+    budget_notes: str = ""
+    scope_changes_count: int = 0
+    epics_json: str = "[]"
     tech_notes: str | None
     github_repo: str | None
     status: str
@@ -405,13 +487,31 @@ class ReminderCreate(BaseModel):
     in_minutes: int | None = None
     in_hours: float | None = None
     recurrence: str = "once"
+    reminder_type: str = "time"
+    timezone_iana: str = "Asia/Kolkata"
+    rrule: str = ""
+    priority: str = "medium"
+    related_task_id: str | None = None
+    related_event_id: str | None = None
+    channels: list[str] = Field(default_factory=lambda: ["IN_APP", "PUSH"])
+    escalation_enabled: bool = False
 
 
 class ReminderOut(BaseModel):
     id: str
     title: str
+    reminder_type: str = "time"
     due_at: datetime
+    timezone_iana: str = "Asia/Kolkata"
+    local_wall_time: str = ""
     recurrence: str
+    rrule: str = ""
+    priority: str = "medium"
+    related_task_id: str | None = None
+    escalation_enabled: bool = False
+    escalation_count: int = 0
+    snoozed_until: datetime | None = None
+    suppress_reason: str = ""
     status: str
     created_at: datetime
 
@@ -1020,3 +1120,650 @@ class DiagnosticsReadRequest(BaseModel):
 
 class DiagnosticsInspectRequest(BaseModel):
     issue: str = Field(..., min_length=2, max_length=1000)
+
+
+class LearnerProfileOut(BaseModel):
+    id: str
+    role: str
+    experience_years: int
+    primary_tools_json: str
+    preferred_style: str
+    daily_study_minutes: int
+    cost_preference: str
+    quiet_hours: str
+    consent_calendar: bool
+    updated_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class LearnerProfileUpdate(BaseModel):
+    role: str | None = None
+    experience_years: int | None = Field(default=None, ge=0, le=50)
+    primary_tools: list[str] | None = None
+    preferred_style: str | None = None
+    daily_study_minutes: int | None = Field(default=None, ge=10, le=240)
+    cost_preference: str | None = None
+    quiet_hours: str | None = None
+    consent_calendar: bool | None = None
+
+
+class RoadmapApproveRequest(BaseModel):
+    approved: bool = True
+    target_days: int | None = Field(default=None, ge=7, le=365)
+    reminder_enabled: bool | None = None
+
+
+class LearningResearchRequest(BaseModel):
+    include_live_search: bool = True
+
+
+class LearningExplainRequest(BaseModel):
+    concept: str = Field(..., min_length=1, max_length=255)
+    depth: str = "intermediate"
+
+
+class LearningLabRequest(BaseModel):
+    focus_topic: str = ""
+
+
+class LearningCheckpointRequest(BaseModel):
+    note: str = Field(..., min_length=1, max_length=2000)
+    milestone_step: str = ""
+    evidence_type: str = "confirmation"
+    minutes_spent: int = Field(default=30, ge=5, le=480)
+    progress_delta: int = Field(default=15, ge=0, le=100)
+    next_step: str = ""
+    blocker_note: str = ""
+    schedule_friendly_reminder: bool = True
+
+
+class TeamMemberUpsert(BaseModel):
+    name: str = Field(..., min_length=1, max_length=128)
+    role: str = "Software Engineer"
+    skills: list[str] = Field(default_factory=list)
+    experience_level: str = "mid"
+    sprint_capacity_hours: int = Field(default=32, ge=4, le=80)
+    assigned_hours: int = Field(default=0, ge=0, le=80)
+    availability_status: str = "available"
+    domain_tags: list[str] = Field(default_factory=list)
+    github_username: str = ""
+
+
+class TeamMemberOut(BaseModel):
+    id: str
+    name: str
+    role: str
+    skills_json: str
+    experience_level: str
+    sprint_capacity_hours: int
+    assigned_hours: int
+    availability_status: str
+    timezone: str
+    domain_tags_json: str
+    past_performance_notes: str
+    github_username: str
+
+    model_config = {"from_attributes": True}
+
+
+class AssignmentDecisionRequest(BaseModel):
+    approved: bool
+    override_assignee: str | None = None
+
+
+class AssignmentRecommendationOut(BaseModel):
+    id: str
+    project_id: str
+    task_id: str
+    recommended_assignee: str
+    recommended_reviewer: str
+    rationale: str
+    score_breakdown_json: str
+    status: str
+    decided_by: str
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class GitHubEventIngestRequest(BaseModel):
+    event_type: str = Field(..., min_length=2, max_length=64)
+    repo_name: str = ""
+    actor: str = "developer"
+    branch_name: str = ""
+    commit_sha: str = ""
+    pr_number: int | None = None
+    title: str = ""
+    body: str = ""
+    ticket_key: str = ""
+    ci_status: str = "none"
+    files_changed_count: int = 0
+    merged: bool = False
+
+
+class AudienceStatusRequest(BaseModel):
+    audience: str = "team_lead"  # developer|team_lead|product_manager|executive|client
+
+
+class TechDocGenerateRequest(BaseModel):
+    doc_type: str = "api_docs"  # api_docs|architecture|onboarding|deployment_runbook|release_notes|decision_record|test_plan
+    focus_query: str = "projects"
+
+
+class CodeAssistRequest(BaseModel):
+    mode: str = "debug"  # explain|debug|review|refactor|test_cases
+    prompt: str = Field(..., min_length=2, max_length=4000)
+    file_path: str = ""
+
+
+class DeliveryQuestionRequest(BaseModel):
+    question: str = Field(..., min_length=2, max_length=1000)
+
+
+class DeliveryAuditLogOut(BaseModel):
+    id: str
+    project_id: str
+    action: str
+    actor: str
+    fact_vs_suggestion: str
+    detail: str
+    citations_json: str
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class DomainPermissionCreate(BaseModel):
+    domain: str = Field(..., min_length=3, max_length=255)
+    permission_level: str = "read_only"  # read_only|prepare_only|supervised
+    days_valid: int = Field(default=30, ge=1, le=365)
+
+
+class DomainPermissionOut(BaseModel):
+    id: str
+    domain: str
+    permission_level: str
+    expires_at: datetime | None
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class SupervisedTaskCreate(BaseModel):
+    title: str = Field(..., min_length=2, max_length=255)
+    instruction: str = Field(..., min_length=2, max_length=4000)
+    mode: str = "read_only"  # read_only|prepare_only|supervised
+    domains: list[str] = Field(default_factory=list)
+    output_schema: str = "generic_extract_v1"
+    limits: dict[str, int] = Field(default_factory=dict)
+
+
+class SupervisedTaskOut(BaseModel):
+    id: str
+    title: str
+    prompt: str
+    mode: str
+    allowed_domains_json: str
+    output_schema: str
+    limits_json: str
+    status: str
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class SupervisedRunCreate(BaseModel):
+    idempotency_key: str = ""
+
+
+class ApprovalDecisionRequest(BaseModel):
+    decision: str  # approve|reject|cancel
+    action_fingerprint: str = Field(..., min_length=10, max_length=256)
+    comment: str = ""
+
+
+class AutomationTemplateCreate(BaseModel):
+    name: str = Field(..., min_length=2, max_length=128)
+    mode: str = "read_only"
+    allowed_domains: list[str] = Field(default_factory=list)
+    extract_schema: str = "supplier_quote_v1"
+    schedule_cron: str = ""
+    timezone: str = "Asia/Kolkata"
+
+
+class AutomationTemplateOut(BaseModel):
+    id: str
+    name: str
+    version: int
+    mode: str
+    allowed_domains_json: str
+    extract_schema: str
+    schedule_cron: str
+    timezone: str
+    schedule_enabled: bool
+    enabled: bool
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class AutomationAuditEventOut(BaseModel):
+    id: str
+    task_id: str
+    run_id: str
+    step_id: str
+    event_type: str
+    domain: str
+    action: str
+    result: str
+    duration_ms: int
+    policy_decision: str
+    redaction_applied: bool
+    metadata_redacted_json: str
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class AssistantInterpretRequest(BaseModel):
+    message: str = Field(..., min_length=2, max_length=2000)
+    timezone: str | None = None
+
+
+class ReminderSnoozeRequest(BaseModel):
+    snooze_minutes: int = Field(default=15, ge=1, le=1440)
+
+
+class ReminderUpdateRequest(BaseModel):
+    title: str | None = None
+    due_at: datetime | None = None
+    recurrence: str | None = None
+    rrule: str | None = None
+    priority: str | None = None
+
+
+class SchedulingPreferenceUpdate(BaseModel):
+    timezone: str | None = None
+    work_start: str | None = None
+    work_end: str | None = None
+    weekends_available: bool | None = None
+    quiet_hours_start: str | None = None
+    quiet_hours_end: str | None = None
+    no_meetings_before: str | None = None
+    max_meetings_per_day: int | None = Field(default=None, ge=1, le=15)
+    meeting_buffer_minutes: int | None = Field(default=None, ge=0, le=120)
+    holidays: list[str] | None = None
+    focus_blocks: list[dict[str, str]] | None = None
+    lunch_window: dict[str, str] | None = None
+    allow_auto_calendar_writes: bool | None = None
+    global_paused: bool | None = None
+
+
+class SchedulingPreferenceOut(BaseModel):
+    id: str
+    timezone: str
+    work_start: str
+    work_end: str
+    weekends_available: bool
+    quiet_hours_start: str
+    quiet_hours_end: str
+    no_meetings_before: str
+    lunch_window_json: str
+    focus_blocks_json: str
+    max_meetings_per_day: int
+    meeting_buffer_minutes: int
+    holidays_json: str
+    allow_auto_calendar_writes: bool
+    global_paused: bool
+    updated_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class AvailabilityRequest(BaseModel):
+    target_date: str | None = None
+    duration_minutes: int = Field(default=30, ge=15, le=240)
+
+
+class EventProposalCreate(BaseModel):
+    title: str = Field(..., min_length=1, max_length=255)
+    starts_at: datetime
+    ends_at: datetime
+    participants: list[str] = Field(default_factory=list)
+
+
+class EventProposalOut(BaseModel):
+    id: str
+    title: str
+    starts_at_utc: datetime
+    ends_at_utc: datetime
+    timezone: str
+    participants_json: str
+    conflict_detected: bool
+    conflict_details: str
+    action_hash: str
+    status: str
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class FollowupRuleCreate(BaseModel):
+    title: str = Field(..., min_length=1, max_length=255)
+    trigger_type: str = "no_email_response"
+    recipient: str = ""
+    provider_ref: str = ""
+    wait_business_days: int = Field(default=3, ge=1, le=60)
+    draft_message: str = ""
+
+
+class FollowupEvaluateRequest(BaseModel):
+    incoming_reply_text: str = ""
+    force_deadline_elapsed: bool = False
+
+
+class FollowupRuleOut(BaseModel):
+    id: str
+    title: str
+    trigger_type: str
+    recipient: str
+    wait_business_days: int
+    deadline_at: datetime
+    draft_message: str
+    action_hash: str
+    status: str
+    auto_reply_detected: bool
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class SchedulingApprovalDecision(BaseModel):
+    approved: bool
+    action_hash: str = Field(..., min_length=10, max_length=256)
+
+
+class WorkActivityCreateRequest(BaseModel):
+    summary: str = Field(..., min_length=2, max_length=4000)
+    project_ref: str = ""
+    work_item_ref: str = ""
+    actions: list[str] = Field(default_factory=list)
+    outcome: str = ""
+    blocker: str | None = None
+    source_type: str = "manual"
+    capture_method: str = "text"
+    external_object_id: str = ""
+    source_url: str = ""
+    timezone: str = "Asia/Kolkata"
+    auto_confirm: bool = False
+
+
+class WorkActivityPatchRequest(BaseModel):
+    verification_status: str | None = None
+    project_ref: str | None = None
+    outcome: str | None = None
+    summary: str | None = None
+
+
+class WorkActivityOut(BaseModel):
+    id: str
+    source_event_id: str | None
+    project_ref: str
+    work_item_ref: str
+    summary: str
+    actions_json: str
+    outcome: str
+    blocker_text: str
+    evidence_class: str
+    verification_status: str
+    confidence: float
+    timezone: str
+    occurred_at: datetime
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class WorkBlockerPatchRequest(BaseModel):
+    owner: str | None = None
+    eta: str | None = None
+    cause: str | None = None
+    status: str | None = None
+    severity: str | None = None
+
+
+class WorkBlockerOut(BaseModel):
+    id: str
+    project_ref: str
+    title: str
+    cause: str
+    impact: str
+    owner: str
+    eta: str
+    severity: str
+    status: str
+    evidence_ids_json: str
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class InsightFeedbackRequest(BaseModel):
+    action: str  # accept|dismiss|snooze|mark_incorrect
+
+
+class ProactiveInsightOut(BaseModel):
+    id: str
+    insight_type: str
+    title: str
+    summary: str
+    why_it_matters: str
+    evidence_ids_json: str
+    confidence: float
+    severity: str
+    priority_score: float
+    recommended_action_json: str
+    status: str
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class AchievementClaimCreate(BaseModel):
+    title: str = Field(..., min_length=2, max_length=255)
+    claim_text: str = Field(..., min_length=4, max_length=4000)
+    claim_type: str = "delivery"
+    project_ref: str = ""
+    competency_tags: list[str] = Field(default_factory=list)
+    evidence_ids: list[str] = Field(default_factory=list)
+    impact_metric: dict[str, object] = Field(default_factory=dict)
+    period_start: str = ""
+    period_end: str = ""
+
+
+class AchievementClaimPatch(BaseModel):
+    claim_text: str | None = None
+    verification_status: str | None = None
+    impact_metric: dict[str, object] | None = None
+    evidence_ids: list[str] | None = None
+
+
+class AchievementClaimOut(BaseModel):
+    id: str
+    project_ref: str
+    title: str
+    claim_text: str
+    claim_type: str
+    competency_tags_json: str
+    evidence_ids_json: str
+    impact_metric_json: str
+    period_start: str
+    period_end: str
+    verification_status: str
+    grounding_warnings_json: str
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class ReportGenerateRequest(BaseModel):
+    period_start: str | None = None
+    period_end: str | None = None
+    timezone: str = "Asia/Kolkata"
+    report_type: str = "weekly"
+
+
+class WorkReportOut(BaseModel):
+    id: str
+    report_type: str
+    period_start: str
+    period_end: str
+    timezone: str
+    status: str
+    version: int
+    sections_json: str
+    data_quality_json: str
+    model_version: str
+    prompt_version: str
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class DesktopFindControlRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=200)
+    role: str | None = None
+    window_title: str | None = None
+
+
+class DesktopCaptureRequest(BaseModel):
+    window_title: str | None = None
+
+
+class DesktopActionProposeRequest(BaseModel):
+    action: str = Field(..., min_length=1, max_length=32)
+    window_title: str = Field(..., min_length=1, max_length=255)
+    process_name: str = ""
+    target_name: str = ""
+    target_role: str = "control"
+    target_source: str = "accessibility"
+    bounds: list[int] = Field(default_factory=lambda: [0, 0, 0, 0])
+    value: str = ""
+
+
+class DesktopActionDecisionRequest(BaseModel):
+    approved: bool = True
+    action_fingerprint: str = Field(..., min_length=10, max_length=128)
+
+
+class DesktopActionApprovalOut(BaseModel):
+    id: str
+    action: str
+    window_title: str
+    process_name: str
+    target_name: str
+    target_role: str
+    target_source: str
+    bounds_json: str
+    value_masked: str
+    action_fingerprint: str
+    status: str
+    after_state_json: str
+    error_code: str
+    error_message: str
+    expires_at: datetime
+    decided_at: datetime | None
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class DesktopAuditEventOut(BaseModel):
+    id: str
+    event_type: str
+    app_name: str
+    window_title: str
+    action: str
+    policy_decision: str
+    result: str
+    target_source: str
+    redaction_applied: bool
+    metadata_redacted_json: str
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class ExtensionActiveTabIn(BaseModel):
+    browser_name: str = "ego_lite"
+    tab_url: str = Field(..., min_length=4, max_length=1024)
+    title: str = Field(default="", max_length=255)
+    selected_text: str = Field(default="", max_length=4000)
+    controls: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class ExtensionActiveTabOut(BaseModel):
+    id: str
+    browser_name: str
+    tab_url: str
+    domain: str
+    title: str
+    selected_text: str
+    controls_json: str
+    tabs_json: str = "[]"
+    captured_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class ExtensionTabItem(BaseModel):
+    tab_id: int | None = None
+    window_id: int | None = None
+    url: str = Field(..., min_length=4, max_length=1024)
+    title: str = Field(default="", max_length=255)
+    domain: str = Field(default="", max_length=255)
+    active: bool = False
+    incognito: bool = False
+
+
+class ExtensionTabsSyncIn(BaseModel):
+    browser_name: str = "ego_lite"
+    active_tab_url: str = Field(default="", max_length=1024)
+    active_title: str = Field(default="", max_length=255)
+    selected_text: str = Field(default="", max_length=4000)
+    controls: list[dict[str, Any]] = Field(default_factory=list)
+    tabs: list[ExtensionTabItem] = Field(default_factory=list)
+
+
+class ExtensionTabsListOut(BaseModel):
+    active_snapshot: ExtensionActiveTabOut | None = None
+    tabs: list[ExtensionTabItem] = Field(default_factory=list)
+
+
+class ExtensionCommandIn(BaseModel):
+    command_type: str = Field(..., min_length=2, max_length=64)  # open_url | switch_tab | read_tab
+    payload: dict[str, Any] = Field(default_factory=dict)
+
+
+class ExtensionCommandCompleteIn(BaseModel):
+    ok: bool = True
+    result: dict[str, Any] = Field(default_factory=dict)
+
+
+class ExtensionCommandOut(BaseModel):
+    id: str
+    command_type: str
+    payload: dict[str, Any] = Field(default_factory=dict)
+    status: str
+    result: dict[str, Any] = Field(default_factory=dict)
+    created_at: datetime
+    completed_at: datetime | None = None
+
+
+class DesktopWindowSwitchRequest(BaseModel):
+    window_title: str = Field(..., min_length=1, max_length=255)
+
+
+class DesktopOpenAppRequest(BaseModel):
+    app_name: str = Field(..., min_length=1, max_length=128)

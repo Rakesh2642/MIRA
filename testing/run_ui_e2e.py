@@ -122,18 +122,29 @@ async def _run_browser_checks(
         httpx.AsyncClient(base_url=f"http://127.0.0.1:{be_port}", trust_env=False, timeout=15.0) as api_client,
         async_playwright() as p,
     ):
-        launch_kwargs: dict[str, object] = {"headless": True}
         browser_label = "Playwright Chromium"
+        browser = None
         if EGO_EXE.exists():
-            launch_kwargs["executable_path"] = str(EGO_EXE)
-            browser_label = "Citro Labs ego lite"
-        try:
-            browser = await p.chromium.launch(**launch_kwargs)  # type: ignore[arg-type]
-        except Exception:
+            try:
+                e2e_prof = BACKEND_DIR / ".mira_browser_profile"
+                e2e_prof.mkdir(parents=True, exist_ok=True)
+                (e2e_prof / "First Run").write_text("", encoding="utf-8")
+                (e2e_prof / "ego_config.json").write_text('{"not_first_run": true}\n', encoding="utf-8")
+                context = await p.chromium.launch_persistent_context(
+                    user_data_dir=str(e2e_prof),
+                    executable_path=str(EGO_EXE),
+                    headless=True,
+                    viewport={"width": 1440, "height": 900},
+                    args=["--no-first-run", "--no-default-browser-check", "--disable-fre"],
+                )
+                browser = context.browser
+                browser_label = "Citro Labs ego lite"
+            except Exception:
+                browser = None
+        if browser is None and "context" not in locals():
             browser = await p.chromium.launch(headless=True)
-            browser_label = "Playwright Chromium (ego lite fallback)"
-
-        context = await browser.new_context(viewport={"width": 1440, "height": 900})
+            browser_label = "Playwright Chromium"
+            context = await browser.new_context(viewport={"width": 1440, "height": 900})
         EVIDENCE_DIR.mkdir(parents=True, exist_ok=True)
 
         # Route compiled NEXT_PUBLIC_API_URL (localhost:8000) cleanly to our ephemeral live backend
@@ -273,9 +284,15 @@ async def _run_browser_checks(
             await nav.get_by_role("button", name="Memory", exact=True).click()
             await page.wait_for_timeout(250)
             await page.screenshot(path=str(EVIDENCE_DIR / "desktop-memory.png"))
-            for label in ("Voice", "Timeline", "Settings", "Overview"):
+            for label in ("Voice", "Timeline", "Settings"):
                 await nav.get_by_role("button", name=label, exact=True).click()
                 await page.wait_for_timeout(150)
+            await page.get_by_role("button", name="ego lite Automation", exact=True).click()
+            await page.get_by_role("button", name="Emergency Stop All", exact=True).wait_for(timeout=8000)
+            await page.get_by_role("button", name="Desktop Perception (0)").click()
+            await page.get_by_role("button", name="Enumerate Windows", exact=True).wait_for(timeout=8000)
+            await nav.get_by_role("button", name="Overview", exact=True).click()
+            await page.wait_for_timeout(150)
             # Check mobile viewport (390x844) responsiveness and overflow
             await page.set_viewport_size({"width": 390, "height": 844})
             await page.wait_for_timeout(250)
@@ -293,9 +310,11 @@ async def _run_browser_checks(
         await run_step("5. Company Research Prep", step_company_prep)
         await run_step("6. Core Navigation & Error Check", step_core_nav)
 
+        await page.close()
         await context.unroute_all(behavior="ignoreErrors")
         await context.close()
-        await browser.close()
+        if browser is not None:
+            await browser.close()
 
         required_shots = [
             "desktop-home.png",

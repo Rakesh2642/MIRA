@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import logging
 import re
 from datetime import UTC, datetime, timedelta, tzinfo
@@ -12,7 +13,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.database import AsyncSessionLocal
-from app.models.core import Reminder
+from app.models.core import (
+    NotificationDelivery,
+    Reminder,
+    ReminderOccurrence,
+    SchedulingPreference,
+    Task,
+)
 
 logger = logging.getLogger(__name__)
 scheduler = AsyncIOScheduler()
@@ -108,22 +115,121 @@ def parse_due_time(
 
 
 async def _promote_due_reminders(db: AsyncSession, user_id: str | None = None) -> int:
+    from app.modules.reminders.copilot import expand_rrule_next_utc
+
     now = datetime.now(UTC)
     stmt = select(Reminder).where(Reminder.status == "scheduled", Reminder.due_at <= now)
     if user_id is not None:
         stmt = stmt.where(Reminder.user_id == user_id)
     due_items = list((await db.execute(stmt)).scalars().all())
+    if not due_items:
+        return 0
+
+    user_ids = {item.user_id for item in due_items}
+    pref_rows = list(
+        (
+            await db.execute(
+                select(SchedulingPreference).where(SchedulingPreference.user_id.in_(user_ids))
+            )
+        )
+        .scalars()
+        .all()
+    )
+    prefs_by_user = {p.user_id: p for p in pref_rows}
+
     triggered_count = 0
     for item in due_items:
-        if item.recurrence == "daily":
-            item.due_at = item.due_at + timedelta(days=1)
+        pref = prefs_by_user.get(item.user_id)
+        if pref and pref.global_paused:
+            item.suppress_reason = "Paused by user global automation toggle"
+            continue
+
+        # Spec Section 3.2: Re-read linked task completion before dispatching notification!
+        if item.related_task_id:
+            linked_task = (
+                await db.execute(select(Task).where(Task.id == item.related_task_id))
+            ).scalar_one_or_none()
+            if linked_task is not None and linked_task.status == "completed":
+                item.status = "suppressed"
+                item.suppress_reason = f"Linked task '{linked_task.title}' already completed"
+                continue
+
+        # Record durable occurrence & idempotent delivery rows (Section 6.2 & 10.1)
+        occ_key = f"{item.id}:{item.due_at.strftime('%Y%m%d%H%M%S')}"
+        occ = (
+            await db.execute(
+                select(ReminderOccurrence).where(
+                    ReminderOccurrence.reminder_id == item.id,
+                    ReminderOccurrence.occurrence_key == occ_key,
+                )
+            )
+        ).scalar_one_or_none()
+        if occ is None:
+            occ = ReminderOccurrence(
+                reminder_id=item.id,
+                user_id=item.user_id,
+                occurrence_key=occ_key,
+                fire_at_utc=item.due_at,
+                status="sent",
+            )
+            db.add(occ)
+            await db.flush()
+
+        channels = ["IN_APP"]
+        try:
+            parsed_ch = json.loads(item.channels_json or '["IN_APP"]')
+            if isinstance(parsed_ch, list) and parsed_ch:
+                channels = [str(c) for c in parsed_ch]
+        except json.JSONDecodeError:
+            pass
+
+        for ch in channels:
+            idem_key = f"{occ.id}:{ch}"
+            existing_del = (
+                await db.execute(
+                    select(NotificationDelivery).where(
+                        NotificationDelivery.idempotency_key == idem_key
+                    )
+                )
+            ).scalar_one_or_none()
+            if existing_del is None:
+                db.add(
+                    NotificationDelivery(
+                        occurrence_id=occ.id,
+                        user_id=item.user_id,
+                        channel=ch,
+                        idempotency_key=idem_key,
+                        provider_message_id=f"mira-{occ.id[:8]}-{ch.lower()}",
+                        status="sent",
+                        sent_at=now,
+                    )
+                )
+
+        if item.rrule:
+            item.due_at = expand_rrule_next_utc(
+                item.due_at,
+                rrule=item.rrule,
+                tz_iana=item.timezone_iana or "Asia/Kolkata",
+            )
+        elif item.recurrence == "daily":
+            item.due_at = expand_rrule_next_utc(
+                item.due_at,
+                rrule="FREQ=DAILY",
+                tz_iana=item.timezone_iana or "Asia/Kolkata",
+            )
         elif item.recurrence == "weekly":
-            item.due_at = item.due_at + timedelta(weeks=1)
+            item.due_at = expand_rrule_next_utc(
+                item.due_at,
+                rrule="FREQ=WEEKLY",
+                tz_iana=item.timezone_iana or "Asia/Kolkata",
+            )
         else:
             item.status = "triggered"
+            if item.escalation_enabled and item.escalation_count < item.max_escalations:
+                item.escalation_count += 1
         triggered_count += 1
         logger.info("Triggered MIRA reminder: %s (%s)", item.title, item.id)
-    if triggered_count:
+    if triggered_count or any(i.status == "suppressed" for i in due_items):
         await db.commit()
     return triggered_count
 
@@ -167,15 +273,46 @@ async def create_reminder(
     title: str,
     due_at: datetime,
     recurrence: str = "once",
+    *,
+    reminder_type: str = "time",
+    timezone_iana: str = "Asia/Kolkata",
+    rrule: str = "",
+    priority: str = "medium",
+    related_task_id: str | None = None,
+    related_event_id: str | None = None,
+    channels: list[str] | None = None,
+    escalation_enabled: bool = False,
 ) -> Reminder:
+    utc_due = due_at.replace(tzinfo=UTC) if due_at.tzinfo is None else due_at.astimezone(UTC)
+    tz = resolve_user_timezone(timezone_iana)
+    wall = utc_due.astimezone(tz).strftime("%H:%M:%S")
     reminder = Reminder(
         user_id=user_id,
         title=title.strip(),
-        due_at=due_at,
+        reminder_type=reminder_type,
+        due_at=utc_due,
+        timezone_iana=timezone_iana,
+        local_wall_time=wall,
         recurrence=recurrence,
+        rrule=rrule.strip().upper(),
+        priority=priority,
+        related_task_id=related_task_id,
+        related_event_id=related_event_id,
+        channels_json=json.dumps(channels or ["IN_APP", "PUSH"]),
+        escalation_enabled=escalation_enabled,
         status="scheduled",
     )
     db.add(reminder)
+    await db.flush()
+    db.add(
+        ReminderOccurrence(
+            reminder_id=reminder.id,
+            user_id=user_id,
+            occurrence_key=f"{reminder.id}:{utc_due.strftime('%Y%m%d%H%M%S')}",
+            fire_at_utc=utc_due,
+            status="scheduled",
+        )
+    )
     await db.commit()
     await db.refresh(reminder)
     return reminder
@@ -187,7 +324,7 @@ async def list_reminders(
     await _promote_due_reminders(db, user_id=user_id)
     stmt = select(Reminder).where(Reminder.user_id == user_id)
     if active_only:
-        stmt = stmt.where(Reminder.status != "completed")
+        stmt = stmt.where(Reminder.status.notin_(["completed", "cancelled", "suppressed"]))
     stmt = stmt.order_by(Reminder.due_at.asc())
     return list((await db.execute(stmt)).scalars().all())
 
@@ -212,7 +349,23 @@ async def complete_reminder(
     reminder = res.scalar_one_or_none()
     if reminder is None:
         return None
+    now = datetime.now(UTC)
     reminder.status = "completed"
+    occ_rows = list(
+        (
+            await db.execute(
+                select(ReminderOccurrence).where(
+                    ReminderOccurrence.reminder_id == reminder.id,
+                    ReminderOccurrence.status == "scheduled",
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    for occ in occ_rows:
+        occ.status = "completed"
+        occ.completed_at = now
     await db.commit()
     await db.refresh(reminder)
     return reminder

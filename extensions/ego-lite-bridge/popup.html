@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>MIRA Bridge</title>
+    <style>
+      body { font-family: system-ui, sans-serif; background: #0d0920; color: #f7f4ff; width: 310px; padding: 14px; margin: 0; }
+      h1 { font-size: 14px; margin: 0 0 6px; color: #c4b5fd; }
+      p { font-size: 11px; color: #b9b0d0; margin: 0 0 10px; line-height: 1.4; }
+      label.row { display: flex; align-items: center; gap: 8px; font-size: 11px; color: #e9d5ff; margin-bottom: 10px; cursor: pointer; }
+      input[type="text"] { width: 100%; box-sizing: border-box; padding: 6px 8px; border-radius: 8px; border: 1px solid #34285a; background: #161032; color: #fff; font-size: 11px; margin-bottom: 8px; }
+      button { width: 100%; padding: 8px; border-radius: 8px; border: 0; background: #7c3aed; color: #fff; font-size: 12px; font-weight: 600; cursor: pointer; }
+      #status { font-size: 11px; margin-top: 8px; color: #86efac; word-break: break-word; }
+    </style>
+  </head>
+  <body>
+    <h1>MIRA Multi-Tab Bridge</h1>
+    <p>Automatically syncs open non-incognito tabs with your local MIRA agent (skips private windows, passwords, and internal pages).</p>
+    <input id="apiUrl" type="text" value="http://localhost:8000" placeholder="Backend URL" />
+    <label class="row">
+      <input id="autoSync" type="checkbox" checked />
+      Auto-sync open tabs &amp; receive switch/open commands
+    </label>
+    <button id="shareBtn" type="button">Sync All Open Tabs Now</button>
+    <div id="status"></div>
+    <script src="popup.js"></script>
+  </body>
+</html>

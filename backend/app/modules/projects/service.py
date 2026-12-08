@@ -1,3 +1,5 @@
+import json
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -13,6 +15,12 @@ async def create_project(
     objectives: str | None = None,
     tech_notes: str | None = None,
     github_repo: str | None = None,
+    business_outcome: str | None = None,
+    sprint_name: str = "Sprint 1",
+    start_date: str | None = None,
+    deadline: str | None = None,
+    budget_notes: str = "",
+    epics: list[str] | None = None,
 ) -> Project:
     project = Project(
         user_id=user_id,
@@ -21,6 +29,12 @@ async def create_project(
         objectives=objectives,
         tech_notes=tech_notes,
         github_repo=github_repo,
+        business_outcome=business_outcome,
+        sprint_name=sprint_name,
+        start_date=start_date,
+        deadline=deadline,
+        budget_notes=budget_notes,
+        epics_json=json.dumps(epics or []),
     )
     db.add(project)
     await db.commit()

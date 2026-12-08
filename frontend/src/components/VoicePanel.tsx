@@ -4,13 +4,15 @@ import { useCallback, useEffect, useState } from "react";
 import {
   VideoTrack,
   isTrackReference,
+  useConnectionState,
   useDataChannel,
   useTracks,
   useVoiceAssistant,
 } from "@livekit/components-react";
-import { Track } from "livekit-client";
+import { ConnectionState, Track } from "livekit-client";
 import { AlertCircle, Camera, Languages, Mic, MicOff, Monitor } from "lucide-react";
 import { miraApi } from "@/lib/api";
+import { useWakeWordListener } from "@/hooks/useWakeWord";
 import {
   AgentAudioVisualizerAura,
   AgentAudioVisualizerBar,
@@ -53,6 +55,7 @@ function ActiveVoiceStage({
   onSyncPreferences: () => void;
 }) {
   const { state, audioTrack } = useVoiceAssistant();
+  const connectionState = useConnectionState();
   const { disconnect } = useMiraVoiceSession();
   const [showTranscript, setShowTranscript] = useState(!compact);
   const { send: sendLanguage } = useDataChannel("mira.language");
@@ -61,11 +64,23 @@ function ActiveVoiceStage({
   });
 
   useEffect(() => {
-    const payload = new TextEncoder().encode(JSON.stringify({ mode: languageMode }));
-    void sendLanguage(payload, { reliable: true, topic: "mira.language" }).catch(
-      () => undefined
-    );
-  }, [languageMode, sendLanguage]);
+    if (connectionState !== ConnectionState.Connected) return;
+    let cancelled = false;
+    const syncLang = async () => {
+      try {
+        const payload = new TextEncoder().encode(JSON.stringify({ mode: languageMode }));
+        if (!cancelled) {
+          await sendLanguage(payload, { reliable: true, topic: "mira.language" });
+        }
+      } catch {
+        // Ignore transient PeerConnection close while room disconnects/reconnects
+      }
+    };
+    void syncLang();
+    return () => {
+      cancelled = true;
+    };
+  }, [connectionState, languageMode, sendLanguage]);
 
   const videoTracks = useTracks([
     { source: Track.Source.Camera, withPlaceholder: false },
@@ -162,6 +177,7 @@ function ActiveVoiceStage({
 export function VoicePanel({ compact = false }: { compact?: boolean }) {
   const { tokenInfo, connected, connecting, error, connect } =
     useMiraVoiceSession();
+  const localVoice = useWakeWordListener({});
   const [visualizerStyle, setVisualizerStyle] =
     useState<VisualizerStyle>("bar");
   const [languageMode, setLanguageMode] = useState<LangMode>("auto");
@@ -290,7 +306,7 @@ export function VoicePanel({ compact = false }: { compact?: boolean }) {
             ))}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               disabled={connecting}
@@ -299,6 +315,19 @@ export function VoicePanel({ compact = false }: { compact?: boolean }) {
             >
               <Mic className="h-4 w-4" />
               {connecting ? "Connecting..." : "Start Voice"}
+            </button>
+            <button
+              type="button"
+              onClick={() => void localVoice.toggleLocalMic()}
+              title="Talk directly using local Whisper ASR (works offline in ego lite)"
+              className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2.5 px-3 text-xs font-medium transition-colors ${
+                localVoice.recordingClip
+                  ? "bg-rose-500/80 text-white border border-rose-300/50 animate-pulse"
+                  : "glass-btn-secondary text-[#C4B5FD]"
+              }`}
+            >
+              <Mic className="h-3.5 w-3.5" />
+              <span>{localVoice.recordingClip ? "Send Clip" : "Local Whisper Mic"}</span>
             </button>
             <button
               type="button"
@@ -321,6 +350,17 @@ export function VoicePanel({ compact = false }: { compact?: boolean }) {
               <Monitor className="h-4 w-4" />
             </button>
           </div>
+          {localVoice.lastError && (
+            <p className="text-[11px] text-amber-300">{localVoice.lastError}</p>
+          )}
+          {localVoice.logs[0] && (
+            <div className="rounded-lg glass-well p-2.5 text-xs space-y-1">
+              <div className="text-[10px] text-[#82799F]">
+                Local Whisper &ldquo;{localVoice.logs[0].transcript}&rdquo;
+              </div>
+              <p className="text-[#F7F4FF]">{localVoice.logs[0].reply}</p>
+            </div>
+          )}
         </div>
       )}
     </section>

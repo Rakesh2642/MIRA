@@ -1,4 +1,5 @@
 import re
+import shutil
 from dataclasses import dataclass
 from typing import ClassVar
 
@@ -69,6 +70,24 @@ class IndicParlerTTSAdapter:
             return False
 
 
+class PiperTTSAdapter:
+    """Rhasspy Piper local offline neural TTS adapter (MIT)."""
+
+    model_id = "rhasspy/piper"
+    license_name = "MIT"
+
+    @property
+    def is_available(self) -> bool:
+        if shutil.which("piper") is not None:
+            return True
+        try:
+            import piper  # noqa: F401
+
+            return True
+        except ImportError:
+            return False
+
+
 class TTSRouter:
     """Selects TTS engine and per-language voice ID per VoiceProfile (Blueprint Sec 4)."""
 
@@ -76,6 +95,7 @@ class TTSRouter:
         self.settings = get_settings()
         self.indic_f5 = IndicF5Adapter()
         self.parler = IndicParlerTTSAdapter()
+        self.piper = PiperTTSAdapter()
 
     def build_chunks(
         self,
@@ -119,6 +139,11 @@ class TTSRouter:
                 "model_id": self.parler.model_id,
                 "license": self.parler.license_name,
                 "installed": self.parler.is_available,
+            },
+            "piper_tts": {
+                "model_id": self.piper.model_id,
+                "license": self.piper.license_name,
+                "installed": self.piper.is_available,
             },
             "indic_speak": {
                 "model_id": "bodhan/indic-speak",

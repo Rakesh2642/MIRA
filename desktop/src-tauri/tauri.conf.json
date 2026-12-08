@@ -1,0 +1,32 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "MIRA",
+  "version": "0.1.0",
+  "identifier": "ai.mira.desktop",
+  "build": {
+    "devUrl": "http://localhost:3000",
+    "frontendDist": "../../frontend/out"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "MIRA — AI Companion",
+        "url": "/",
+        "width": 1280,
+        "height": 840,
+        "resizable": true,
+        "visible": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self' http://localhost:3000 http://127.0.0.1:3000 http://localhost:8000 http://127.0.0.1:8000; connect-src 'self' http://localhost:3000 http://127.0.0.1:3000 http://localhost:8000 http://127.0.0.1:8000 ws://localhost:3000 ws://127.0.0.1:3000 ws://localhost:7880 ws://127.0.0.1:7880; img-src 'self' data: blob: http://localhost:3000 http://127.0.0.1:3000; style-src 'self' 'unsafe-inline' http://localhost:3000; script-src 'self' 'unsafe-inline' 'unsafe-eval' http://localhost:3000; font-src 'self' data: http://localhost:3000"
+    }
+  },
+  "plugins": {
+    "autostart": {
+      "windows": true
+    }
+  }
+}

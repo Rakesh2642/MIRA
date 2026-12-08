@@ -425,6 +425,19 @@ export default function MiraDashboardPage() {
                       )}
                     </button>
 
+                    <button
+                      type="button"
+                      onClick={() => void wake.toggleLocalMic()}
+                      title="Direct microphone capture using MIRA Local Whisper (works in ego lite)"
+                      className={`inline-flex items-center justify-center gap-2 rounded-2xl px-4 py-3 text-sm font-medium shrink-0 ${wake.recordingClip
+                        ? "bg-rose-500/80 text-white border border-rose-300/50 animate-pulse"
+                        : "glass-btn-secondary text-[#C4B5FD]"
+                        }`}
+                    >
+                      <Mic className="h-4 w-4" />
+                      <span>{wake.recordingClip ? "Stop & Send" : "Local Mic"}</span>
+                    </button>
+
                     <form onSubmit={handleVoicePromptSubmit} className="relative flex-1 flex items-center">
                       <Search className="h-4 w-4 text-[#82799F] absolute left-4 pointer-events-none" />
                       <input

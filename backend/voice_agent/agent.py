@@ -308,22 +308,216 @@ class MiraVoiceAssistant(Agent):
         context: RunContext,
         action: Annotated[
             str,
-            "Action: navigate, extract_text, click, fill_form, submit_form, open_tab, list_tabs",
-        ],
+            "Action: browse_and_fetch, navigate, extract_text, click, fill_form, submit_form, open_tab, list_tabs",
+        ] = "browse_and_fetch",
         target_url: Annotated[str | None, "Target URL if navigating or opening a tab"] = None,
+        site: Annotated[str | None, "Site name like youtube, google, github, amazon, wikipedia"] = None,
+        query: Annotated[str | None, "Search query on the target site (e.g. 'ansh lamba')"] = None,
+        new_tab: Annotated[bool, "Open in a fresh ego lite tab"] = True,
+        sort_latest: Annotated[bool, "Prefer newest/latest items when searching YouTube"] = False,
+        click_first: Annotated[bool, "Open/click the top search result on the page"] = False,
         selector: Annotated[str | None, "Optional CSS selector for click or extract_text"] = None,
     ) -> str:
-        """Trigger MIRA Playwright browser automation (sensitive actions wait for user confirmation)."""
-        params = {"selector": selector} if selector else {}
-        async with httpx.AsyncClient(timeout=25.0) as client:
+        """Open ego lite browser in a new tab, search ANY website/YouTube, and fetch live info (sensitive submits wait for approval)."""
+        params: dict[str, object] = {
+            "new_tab": new_tab,
+            "sort_latest": sort_latest,
+            "click_first": click_first,
+        }
+        if selector:
+            params["selector"] = selector
+        if site:
+            params["site"] = site
+        if query:
+            params["query"] = query
+        try:
+            async with httpx.AsyncClient(timeout=45.0) as client:
+                resp = await client.post(
+                    f"{BACKEND_INTERNAL_URL}/api/v1/automation/execute",
+                    json={"action": action, "target_url": target_url, "parameters": params},
+                )
+                resp.raise_for_status()
+                data = resp.json()
+                await self._notify_ui_refresh("automation_logged")
+                return f"[{data['status']}] {data.get('result_summary') or action}"
+        except Exception as exc:
+            err = str(exc).strip() or repr(exc)
+            return f"[failed] Browser automation error ({type(exc).__name__}): {err}"
+
+    @function_tool
+    async def run_supervised_browser_workflow(
+        self,
+        context: RunContext,
+        title: Annotated[str, "Short goal title, e.g. Collect supplier quotes"],
+        instruction: Annotated[str, "What to extract/fill safely within allowlisted domains"],
+        domains: Annotated[list[str] | None, "Approved hostnames like supplier-a.example"] = None,
+        mode: Annotated[str, "read_only, prepare_only, or supervised"] = "prepare_only",
+    ) -> str:
+        """Create a policy-checked supervised browser plan and pause at sensitive approval boundaries."""
+        async with httpx.AsyncClient(timeout=20.0) as client:
+            t_resp = await client.post(
+                f"{BACKEND_INTERNAL_URL}/api/v1/automation/tasks",
+                json={
+                    "title": title,
+                    "instruction": instruction,
+                    "mode": mode,
+                    "domains": domains or [],
+                },
+            )
+            t_resp.raise_for_status()
+            tid = t_resp.json()["id"]
+            p_resp = await client.post(f"{BACKEND_INTERNAL_URL}/api/v1/automation/tasks/{tid}/plan")
+            p_resp.raise_for_status()
+            plan = p_resp.json()
+            if plan.get("policy_result") == "deny":
+                violations = (plan.get("plan") or {}).get("policy_violations") or ["Blocked by policy"]
+                return f"Blocked by browser security policy: {'; '.join(violations)}"
+            r_resp = await client.post(
+                f"{BACKEND_INTERNAL_URL}/api/v1/automation/tasks/{tid}/runs",
+                json={},
+            )
+            r_resp.raise_for_status()
+            run_data = r_resp.json()
+            await self._notify_ui_refresh("automation_logged")
+            return f"Run status: {run_data['status']}. {run_data.get('report_summary', '')}"
+
+    @function_tool
+    async def desktop_get_active_window(self, context: RunContext) -> str:
+        """Read-only: inspect the active desktop application window title, process, and bounds."""
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            resp = await client.get(f"{BACKEND_INTERNAL_URL}/api/v1/desktop/active-window")
+            resp.raise_for_status()
+            data = resp.json()
+            if not data.get("ok"):
+                return f"Active window check: {data.get('message', 'unavailable')}"
+            w = data.get("window") or {}
+            return f"Active window: {w.get('title')} ({w.get('process_name')})"
+
+    @function_tool
+    async def desktop_list_windows(self, context: RunContext) -> str:
+        """Read-only: list visible open windows on the user's desktop."""
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            resp = await client.get(f"{BACKEND_INTERNAL_URL}/api/v1/desktop/windows")
+            resp.raise_for_status()
+            rows = resp.json()
+            if not rows:
+                return "No visible desktop windows found."
+            return "Open windows: " + ", ".join(f"{r['process_name']}: {r['title']}" for r in rows[:6])
+
+    @function_tool
+    async def desktop_find_control(
+        self,
+        context: RunContext,
+        name: Annotated[str, "Visible label or accessible name of button/field, e.g. Save"],
+        role: Annotated[str | None, "Optional role like button, edit, menuitem"] = None,
+    ) -> str:
+        """Read-only: find a named UI control in the active window without clicking it."""
+        async with httpx.AsyncClient(timeout=12.0) as client:
             resp = await client.post(
-                f"{BACKEND_INTERNAL_URL}/api/v1/automation/execute",
-                json={"action": action, "target_url": target_url, "parameters": params},
+                f"{BACKEND_INTERNAL_URL}/api/v1/desktop/find-control",
+                json={"name": name, "role": role},
             )
             resp.raise_for_status()
             data = resp.json()
+            if not data.get("ok"):
+                return f"Control lookup: {data.get('message', 'not found')}"
+            t = data.get("target") or {}
+            return f"Found {t.get('role')} '{t.get('name')}' via {t.get('source')} at {t.get('bounds')}."
+
+    @function_tool
+    async def desktop_emergency_stop(
+        self,
+        context: RunContext,
+        reason: Annotated[str, "Reason for stopping all pending desktop/browser automations"] = "Voice emergency stop",
+    ) -> str:
+        """Immediately halt all pending desktop actions and browser runs."""
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            resp = await client.post(
+                f"{BACKEND_INTERNAL_URL}/api/v1/desktop/emergency-stop",
+                params={"reason": reason},
+            )
+            resp.raise_for_status()
             await self._notify_ui_refresh("automation_logged")
-            return f"[{data['status']}] {data.get('result_summary') or action}"
+            return f"Emergency stop activated: {reason}"
+
+    @function_tool
+    async def browser_get_active_tab(self, context: RunContext) -> str:
+        """Read the latest active browser tab reported by the ego lite companion extension."""
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            resp = await client.get(f"{BACKEND_INTERNAL_URL}/api/v1/automation/extension/active-tab")
+            resp.raise_for_status()
+            data = resp.json()
+            if not data:
+                return "No active tab reported by the ego lite extension yet."
+            return f"Active {data['browser_name']} tab: {data['title']} ({data['tab_url']})"
+
+    @function_tool
+    async def browser_list_tabs(self, context: RunContext) -> str:
+        """Read all non-incognito browser tabs automatically synced by the ego lite extension."""
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            resp = await client.get(f"{BACKEND_INTERNAL_URL}/api/v1/automation/extension/tabs")
+            resp.raise_for_status()
+            tabs = (resp.json() or {}).get("tabs") or []
+            if not tabs:
+                return "No synced browser tabs available yet."
+            return "Synced tabs: " + ", ".join(f"{t.get('title') or t.get('domain')}" for t in tabs[:10])
+
+    @function_tool
+    async def browser_switch_tab(
+        self,
+        context: RunContext,
+        query: Annotated[str, "Partial title or URL of the browser tab to activate inside ego lite"],
+    ) -> str:
+        """Switch to an open browser tab inside ego lite via extension command queue."""
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            resp = await client.post(
+                f"{BACKEND_INTERNAL_URL}/api/v1/automation/extension/commands",
+                json={"command_type": "switch_tab", "payload": {"query": query}},
+            )
+            resp.raise_for_status()
+            return f"Queued switch to browser tab matching '{query}' inside ego lite."
+
+    @function_tool
+    async def desktop_ocr_screen(self, context: RunContext) -> str:
+        """Read visible text on the user's active screen using local Windows OCR."""
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            resp = await client.post(f"{BACKEND_INTERNAL_URL}/api/v1/desktop/ocr", json={})
+            resp.raise_for_status()
+            data = resp.json()
+            if not data.get("ok"):
+                return f"Screen OCR unavailable: {data.get('message')}"
+            text = (data.get("text") or "").strip()[:600]
+            return f"Screen OCR text: {text or '(no readable text found)'}"
+
+    @function_tool
+    async def desktop_switch_window(
+        self,
+        context: RunContext,
+        window_title: Annotated[str, "Title or app name of the open desktop window to focus"],
+    ) -> str:
+        """Switch foreground focus to another open desktop application window."""
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            resp = await client.post(
+                f"{BACKEND_INTERNAL_URL}/api/v1/desktop/switch-window",
+                json={"window_title": window_title},
+            )
+            resp.raise_for_status()
+            return str(resp.json().get("message", "Window switch attempted."))
+
+    @function_tool
+    async def desktop_open_app(
+        self,
+        context: RunContext,
+        app_name: Annotated[str, "Desktop app name to open, e.g. notepad, calc, explorer, code, ego_lite"],
+    ) -> str:
+        """Open a desktop productivity application safely."""
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            resp = await client.post(
+                f"{BACKEND_INTERNAL_URL}/api/v1/desktop/open-app",
+                json={"app_name": app_name},
+            )
+            resp.raise_for_status()
+            return str(resp.json().get("message", "App launch handled."))
 
     @function_tool
     async def get_daily_summary(self, context: RunContext) -> str:
@@ -344,19 +538,114 @@ class MiraVoiceAssistant(Agent):
     async def create_learning_roadmap(
         self,
         context: RunContext,
-        topic: Annotated[str, "Topic or skill for the learning roadmap"],
+        topic: Annotated[str, "Topic or skill for the learning roadmap (e.g., Amazon Cloud)"],
         target_days: Annotated[int, "Number of days for the roadmap"] = 30,
+        target_outcome: Annotated[str, "Target outcome like practical_skill, job_readiness, certification"] = "practical_skill",
+        current_level: Annotated[str, "Current level: beginner, intermediate, advanced"] = "beginner",
     ) -> str:
-        """Create a structured learning goal and roadmap."""
-        async with httpx.AsyncClient(timeout=15.0) as client:
+        """Create a personalized learning roadmap with starting steps, labs, certifications, and workshops."""
+        async with httpx.AsyncClient(timeout=20.0) as client:
             resp = await client.post(
                 f"{BACKEND_INTERNAL_URL}/api/v1/learning/goals",
-                json={"topic": topic, "target_days": target_days},
+                json={
+                    "topic": topic,
+                    "target_days": target_days,
+                    "target_outcome": target_outcome,
+                    "current_level": current_level,
+                    "include_live_search": True,
+                },
             )
             resp.raise_for_status()
             data = resp.json()
             await self._notify_ui_refresh("learning_created")
-            return f"Created a {data['target_days']}-day learning roadmap for '{data['topic']}'."
+            next_step = data.get("next_step") or "Phase 1 foundations"
+            resources_count = len(data.get("resources") or [])
+            return (
+                f"I created your {data['target_days']}-day roadmap for {data['topic']} "
+                f"with {resources_count} docs, labs, certifications, and workshops. "
+                f"A great starting point today is: {next_step}."
+            )
+
+    @function_tool
+    async def explain_learning_concept(
+        self,
+        context: RunContext,
+        concept: Annotated[str, "Technical concept to explain for the user's daily work or use case"],
+        depth: Annotated[str, "Depth level: beginner, intermediate, deep_dive"] = "intermediate",
+    ) -> str:
+        """Explain a technical concept tailored to the user's real daily workflow and stack."""
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            goals_resp = await client.get(f"{BACKEND_INTERNAL_URL}/api/v1/learning/goals")
+            goals_resp.raise_for_status()
+            goals = goals_resp.json()
+            if not goals:
+                create_resp = await client.post(
+                    f"{BACKEND_INTERNAL_URL}/api/v1/learning/goals",
+                    json={"topic": concept, "target_days": 30},
+                )
+                create_resp.raise_for_status()
+                goal_id = create_resp.json()["id"]
+            else:
+                goal_id = goals[0]["id"]
+            resp = await client.post(
+                f"{BACKEND_INTERNAL_URL}/api/v1/learning/goals/{goal_id}/explain",
+                json={"concept": concept, "depth": depth},
+            )
+            resp.raise_for_status()
+            data = resp.json()
+            return (
+                f"{data['concept']} in your workflow: {data['why_it_matters_in_your_work']} "
+                f"Daily use case: {data['daily_use_case_example']} "
+                f"Check question: {data['check_question']}"
+            )
+
+    @function_tool
+    async def log_learning_checkpoint(
+        self,
+        context: RunContext,
+        note: Annotated[str, "What the user finished or stopped at while learning"],
+        next_step: Annotated[str, "Optional next topic or lab to continue next time"] = "",
+        minutes_spent: Annotated[int, "Minutes spent studying"] = 30,
+    ) -> str:
+        """Save learning progress in memory and schedule a friendly continuation reminder."""
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            goals_resp = await client.get(f"{BACKEND_INTERNAL_URL}/api/v1/learning/goals")
+            goals_resp.raise_for_status()
+            goals = goals_resp.json()
+            if not goals:
+                return "You do not have an active learning goal yet. Say 'I want to learn' followed by a topic to start."
+            goal_id = goals[0]["id"]
+            resp = await client.post(
+                f"{BACKEND_INTERNAL_URL}/api/v1/learning/goals/{goal_id}/checkpoint",
+                json={
+                    "note": note,
+                    "milestone_step": note,
+                    "next_step": next_step,
+                    "minutes_spent": minutes_spent,
+                    "progress_delta": 15,
+                    "schedule_friendly_reminder": True,
+                },
+            )
+            resp.raise_for_status()
+            data = resp.json()
+            await self._notify_ui_refresh("learning_checkpoint")
+            return (
+                f"Awesome, saved your progress on {data['topic']} at {data['progress_percent']} percent. "
+                f"Whenever you want to continue, we will pick up from {data.get('next_step') or 'your next step'}."
+            )
+
+    @function_tool
+    async def get_learning_companion_update(self, context: RunContext) -> str:
+        """Check upcoming calls, free time windows, where the user stopped learning, and daily recommendations."""
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            resp = await client.get(f"{BACKEND_INTERNAL_URL}/api/v1/learning/companion")
+            resp.raise_for_status()
+            data = resp.json()
+            recs = " ".join(
+                f"{r.get('title', '')} ({r.get('reason', '')})"
+                for r in (data.get("daily_recommendations") or [])[:2]
+            )
+            return f"{data.get('friendly_greeting', '')} {recs}".strip()
 
     @function_tool
     async def create_project(
@@ -386,6 +675,49 @@ class MiraVoiceAssistant(Agent):
             if not projects:
                 return "You have no active projects yet."
             return "Projects: " + ", ".join(p["name"] for p in projects[:5])
+
+    @function_tool
+    async def get_project_delivery_update(
+        self,
+        context: RunContext,
+        audience: Annotated[str, "developer, team_lead, product_manager, executive, or client"] = "team_lead",
+    ) -> str:
+        """Generate an audience-aware delivery status brief from live tasks and GitHub activity."""
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            projs_resp = await client.get(f"{BACKEND_INTERNAL_URL}/api/v1/projects")
+            projs_resp.raise_for_status()
+            projs = projs_resp.json()
+            if not projs:
+                return "You do not have an active project yet."
+            pid = projs[0]["id"]
+            resp = await client.post(
+                f"{BACKEND_INTERNAL_URL}/api/v1/projects/{pid}/status-update",
+                json={"audience": audience},
+            )
+            resp.raise_for_status()
+            data = resp.json()
+            return f"{data['summary']} Facts: {' '.join(data.get('verified_facts', [])[:2])}"
+
+    @function_tool
+    async def ask_delivery_copilot(
+        self,
+        context: RunContext,
+        question: Annotated[str, "Engineering delivery question (e.g. blockers, capacity, release readiness)"],
+    ) -> str:
+        """Answer delivery copilot questions grounded in tasks, GitHub events, and team capacity."""
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            projs_resp = await client.get(f"{BACKEND_INTERNAL_URL}/api/v1/projects")
+            projs_resp.raise_for_status()
+            projs = projs_resp.json()
+            if not projs:
+                return "No active projects found."
+            pid = projs[0]["id"]
+            resp = await client.post(
+                f"{BACKEND_INTERNAL_URL}/api/v1/projects/{pid}/ask",
+                json={"question": question},
+            )
+            resp.raise_for_status()
+            return str(resp.json().get("answer", ""))
 
     @function_tool
     async def create_reminder(
@@ -483,6 +815,100 @@ class MiraVoiceAssistant(Agent):
             resp.raise_for_status()
             await self._notify_ui_refresh("reminder_deleted")
             return f"Deleted reminder matching '{reminder_id_or_title}'."
+
+    @function_tool
+    async def snooze_reminder_tool(
+        self,
+        context: RunContext,
+        reminder_id_or_title: Annotated[str, "Reminder ID or partial title to snooze"],
+        snooze_minutes: Annotated[int, "Minutes to snooze"] = 15,
+    ) -> str:
+        """Snooze an active reminder by N minutes."""
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            resp = await client.get(f"{BACKEND_INTERNAL_URL}/api/v1/reminders")
+            resp.raise_for_status()
+            items = resp.json()
+            needle = reminder_id_or_title.strip().lower()
+            target = next(
+                (r for r in items if r["id"] == reminder_id_or_title or needle in r["title"].lower()),
+                None,
+            )
+            if target is None:
+                return f"Could not find reminder '{reminder_id_or_title}'."
+            sn = await client.post(
+                f"{BACKEND_INTERNAL_URL}/api/v1/reminders/{target['id']}/snooze",
+                json={"snooze_minutes": snooze_minutes},
+            )
+            sn.raise_for_status()
+            await self._notify_ui_refresh("reminder_snoozed")
+            return f"Snoozed '{target['title']}' for {snooze_minutes} minutes."
+
+    @function_tool
+    async def check_calendar_availability(
+        self,
+        context: RunContext,
+        duration_minutes: Annotated[int, "Desired meeting/focus duration in minutes"] = 30,
+    ) -> str:
+        """Find conflict-free calendar slots respecting working hours, focus windows, lunch, and buffers."""
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            resp = await client.post(
+                f"{BACKEND_INTERNAL_URL}/api/v1/calendar/availability",
+                json={"duration_minutes": duration_minutes},
+            )
+            resp.raise_for_status()
+            data = resp.json()
+            slots = data.get("slots") or []
+            if not slots:
+                return "No conflict-free slots found for today within your working hours."
+            summary = ", ".join(s["start_local"] for s in slots[:3])
+            return f"Available {duration_minutes}-minute slots ({data['timezone']}): {summary}."
+
+    @function_tool
+    async def capture_work_update(
+        self,
+        context: RunContext,
+        summary: Annotated[str, "What you completed, worked on, or what is blocking you"],
+        project_ref: Annotated[str, "Optional project name or code like MIQ or MIRA"] = "",
+        outcome: Annotated[str, "Measured result or deliverable outcome if known"] = "",
+    ) -> str:
+        """Record a structured work activity with evidence provenance for weekly and appraisal reports."""
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            resp = await client.post(
+                f"{BACKEND_INTERNAL_URL}/api/v1/work-activities",
+                json={
+                    "summary": summary,
+                    "project_ref": project_ref,
+                    "outcome": outcome,
+                    "capture_method": "voice",
+                },
+            )
+            resp.raise_for_status()
+            data = resp.json()
+            await self._notify_ui_refresh("work_captured")
+            blocker_note = " Also logged a blocker candidate." if data.get("blocker_created_id") else ""
+            return f"Captured work activity (unconfirmed draft ready for review).{blocker_note}"
+
+    @function_tool
+    async def generate_weekly_summary_report(
+        self,
+        context: RunContext,
+        report_type: Annotated[str, "weekly, quarterly, or annual"] = "weekly",
+    ) -> str:
+        """Draft an evidence-grounded weekly summary or quarterly/annual appraisal report."""
+        endpoint = (
+            "/api/v1/reports/weekly/generate"
+            if report_type == "weekly"
+            else "/api/v1/reports/appraisal/generate"
+        )
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            resp = await client.post(
+                f"{BACKEND_INTERNAL_URL}{endpoint}",
+                json={"report_type": report_type, "timezone": "Asia/Kolkata"},
+            )
+            resp.raise_for_status()
+            rep = resp.json()
+            await self._notify_ui_refresh("report_generated")
+            return f"Drafted {rep['report_type']} report v{rep['version']} covering {rep['period_start']} to {rep['period_end']}."
 
     @function_tool
     async def diagnose_codebase_issue(

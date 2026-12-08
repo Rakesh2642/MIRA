@@ -1,0 +1,16 @@
+{
+  "namespace": "mira",
+  "events": [
+    { "topic": "mira://voice/listening", "payload": { "listening": "boolean" } },
+    { "topic": "mira://voice/transcript", "payload": { "text": "string", "final": "boolean" } },
+    { "topic": "mira://agent/thinking", "payload": { "conversation_id": "string?" } },
+    { "topic": "mira://agent/tool-started", "payload": { "name": "string" } },
+    { "topic": "mira://agent/tool-finished", "payload": { "name": "string", "ok": "boolean" } },
+    { "topic": "mira://desktop/window-changed", "payload": { "title": "string", "process_name": "string" } },
+    { "topic": "mira://security/approval-required", "payload": { "pending": "number" } },
+    { "topic": "mira://security/emergency-stop", "payload": { "reason": "string" } },
+    { "topic": "mira://backend/disconnected", "payload": { "status": "string" } },
+    { "topic": "mira://backend/ready", "payload": { "pid": "number?" } },
+    { "topic": "mira://overlay/state", "payload": { "state": "string" } }
+  ]
+}

@@ -13,6 +13,7 @@ os.environ["GEMINI_API_KEY"] = ""
 os.environ["LIVEKIT_URL"] = ""
 os.environ["LIVEKIT_API_KEY"] = ""
 os.environ["LIVEKIT_API_SECRET"] = ""
+os.environ["BROWSER_HEADLESS"] = "true"
 
 from app.core.config import get_settings
 from app.core.database import init_db
@@ -38,9 +39,13 @@ async def test_health_and_all_10_active_modules():
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         health = await client.get("/api/v1/health")
         mods = await client.get("/api/v1/modules")
+        shell = await client.get("/api/v1/shell/state")
     assert health.status_code == 200
     assert health.json()["status"] == "ok"
     assert mods.status_code == 200
+    assert shell.status_code == 200
+    assert shell.json()["backend"] == "RUNNING"
+    assert "pending_approvals" in shell.json()
     data = mods.json()
     assert len(data) == 10
     assert all(m["status"] == "active" for m in data)
@@ -988,3 +993,1121 @@ async def test_reminders_clock_parsing_deletion_and_readonly_diagnostics():
         )
         assert chat_diag.status_code == 200
         assert "read-only code check complete" in chat_diag.json()["reply"].lower()
+
+
+@pytest.mark.asyncio
+async def test_learning_module_v1_aws_roadmap_context_labs_memory_and_companion():
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        reg = await client.post(
+            "/api/v1/auth/register",
+            json={
+                "email": "learner_v1@mira.ai",
+                "password": "Password123!",
+                "full_name": "Cloud Learner",
+            },
+        )
+        assert reg.status_code == 201
+        headers = {"Authorization": f"Bearer {reg.json()['access_token']}"}
+
+        # 1. Configure learner work-context profile
+        prof_put = await client.put(
+            "/api/v1/learning/profile",
+            headers=headers,
+            json={
+                "role": "Data Engineer",
+                "experience_years": 3,
+                "primary_tools": ["Databricks", "PySpark", "FastAPI"],
+                "daily_study_minutes": 45,
+                "cost_preference": "free_first",
+                "quiet_hours": "22:00-07:00",
+            },
+        )
+        assert prof_put.status_code == 200
+        assert prof_put.json()["role"] == "Data Engineer"
+
+        # 2. Create Amazon Cloud (AWS) personalized goal & discover docs/labs/certs/workshops/events
+        goal_resp = await client.post(
+            "/api/v1/learning/goals",
+            headers=headers,
+            json={
+                "topic": "Amazon Cloud (AWS)",
+                "target_days": 30,
+                "target_outcome": "practical_skill",
+                "current_level": "beginner",
+                "daily_minutes": 45,
+                "cost_preference": "free_first",
+                "include_live_search": False,
+            },
+        )
+        assert goal_resp.status_code == 201
+        goal = goal_resp.json()
+        goal_id = goal["id"]
+        assert goal["next_step"]
+        res_types = {r["resource_type"] for r in goal["resources"]}
+        assert {"doc", "lab", "certification", "workshop", "event"}.issubset(res_types)
+
+        # 3. Approve roadmap
+        app_resp = await client.post(
+            f"/api/v1/learning/goals/{goal_id}/approve",
+            headers=headers,
+            json={"approved": True},
+        )
+        assert app_resp.status_code == 200
+        assert app_resp.json()["roadmap_approved"] is True
+
+        # 4. Work-context topic explanation anchored to user role & Databricks stack
+        exp_resp = await client.post(
+            f"/api/v1/learning/goals/{goal_id}/explain",
+            headers=headers,
+            json={"concept": "IAM Roles & S3", "depth": "intermediate"},
+        )
+        assert exp_resp.status_code == 200
+        exp = exp_resp.json()
+        assert exp["grounded_user_context"]["role"] == "Data Engineer"
+        assert "Databricks" in exp["why_it_matters_in_your_work"]
+        assert exp["daily_use_case_example"]
+
+        # 5. Guided hands-on lab with explicit AWS cloud cost & cleanup guardrail
+        lab_resp = await client.post(
+            f"/api/v1/learning/goals/{goal_id}/lab",
+            headers=headers,
+            json={"focus_topic": "Scoped S3 + IAM Lab"},
+        )
+        assert lab_resp.status_code == 200
+        lab = lab_resp.json()
+        assert "COST NOTICE" in lab["cloud_cost_and_cleanup"]
+
+        # 6. Save checkpoint -> persists Memory v2 entry + advances skill mastery + schedules friendly reminder
+        cp_resp = await client.post(
+            f"/api/v1/learning/goals/{goal_id}/checkpoint",
+            headers=headers,
+            json={
+                "note": "Finished IAM Roles & S3 Bucket Policy Lab",
+                "milestone_step": "IAM Roles & S3 Bucket Policy Lab",
+                "evidence_type": "lab",
+                "minutes_spent": 45,
+                "progress_delta": 25,
+                "next_step": "Step 2: S3 Event Triggers with Lambda",
+                "schedule_friendly_reminder": True,
+            },
+        )
+        assert cp_resp.status_code == 200
+        cp = cp_resp.json()
+        assert cp["progress_percent"] == 25
+        assert cp["last_completed_step"] == "IAM Roles & S3 Bucket Policy Lab"
+        assert cp["next_step"] == "Step 2: S3 Event Triggers with Lambda"
+        assert cp["skill_states"][0]["mastery_state"] in {"practising", "demonstrated"}
+
+        mem_search = await client.get(
+            "/api/v1/memories/search",
+            params={"q": "IAM Roles"},
+            headers=headers,
+        )
+        assert mem_search.status_code == 200
+        assert any("Learning checkpoint" in m["content"] for m in mem_search.json())
+
+        # 7. Companion calendar-aware brief & friendly resumption prompt
+        comp_resp = await client.get("/api/v1/learning/companion", headers=headers)
+        assert comp_resp.status_code == 200
+        comp = comp_resp.json()
+        assert "Hey!" in comp["friendly_greeting"]
+        assert "IAM Roles" in comp["friendly_greeting"]
+        assert len(comp["daily_recommendations"]) >= 1
+        assert len(comp["upcoming_learning_reminders"]) >= 1
+
+        # 8. Deterministic chat trigger for learning check-in
+        chat_comp = await client.post(
+            "/api/v1/chat",
+            headers=headers,
+            json={"message": "Where did we stop learning?"},
+        )
+        assert chat_comp.status_code == 200
+        assert "IAM Roles" in chat_comp.json()["reply"]
+
+
+@pytest.mark.asyncio
+async def test_ai_delivery_copilot_github_assignments_docs_and_guardrails():
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        reg = await client.post(
+            "/api/v1/auth/register",
+            json={
+                "email": "delivery_copilot@mira.ai",
+                "password": "Password123!",
+                "full_name": "Delivery Lead",
+            },
+        )
+        assert reg.status_code == 201
+        headers = {"Authorization": f"Bearer {reg.json()['access_token']}"}
+
+        # 1. Create structured delivery project
+        proj_resp = await client.post(
+            "/api/v1/projects",
+            headers=headers,
+            json={
+                "name": "E-commerce Checkout Revamp",
+                "description": "Reduce checkout abandonment by 15%",
+                "sprint_name": "Sprint 24",
+                "deadline": "2027-02-15",
+                "github_repo": "org/checkout-api",
+            },
+        )
+        assert proj_resp.status_code == 201
+        pid = proj_resp.json()["id"]
+
+        # 2. Seed/list team and create ticket PAY-123
+        team_resp = await client.get("/api/v1/projects/team", headers=headers)
+        assert team_resp.status_code == 200
+        assert len(team_resp.json()) >= 3
+
+        t_resp = await client.post(
+            "/api/v1/tasks",
+            headers=headers,
+            json={
+                "title": "Implement refund API",
+                "priority": "high",
+                "project_id": pid,
+                "scope": "WORK",
+                "ticket_key": "PAY-123",
+                "task_type": "story",
+                "required_skills": ["Node.js", "PostgreSQL", "Payments"],
+                "estimated_minutes": 480,
+            },
+        )
+        assert t_resp.status_code == 201
+        tid = t_resp.json()["id"]
+
+        # 3. Human-in-the-loop assignment recommendation -> pending until approved
+        rec_resp = await client.post(
+            f"/api/v1/projects/{pid}/tasks/{tid}/recommend-assignee",
+            headers=headers,
+        )
+        assert rec_resp.status_code == 200
+        rec = rec_resp.json()
+        assert rec["status"] == "pending"
+        assert "Rohan" in rec["recommended_assignee"]
+
+        dec_resp = await client.post(
+            f"/api/v1/projects/recommendations/{rec['id']}/decide",
+            headers=headers,
+            json={"approved": True},
+        )
+        assert dec_resp.status_code == 200
+        assert dec_resp.json()["status"] == "approved"
+
+        # 4. GitHub branch creation -> In Progress; PR merge -> Ready for QA (NOT auto-closed!)
+        ev_branch = await client.post(
+            f"/api/v1/projects/{pid}/github/events",
+            headers=headers,
+            json={
+                "event_type": "create_branch",
+                "branch_name": "feature/payment-refund-123",
+                "title": "Start refund API branch",
+            },
+        )
+        assert ev_branch.status_code == 200
+        assert ev_branch.json()["linked_ticket_key"] == "PAY-123"
+
+        ev_merge = await client.post(
+            f"/api/v1/projects/{pid}/github/events",
+            headers=headers,
+            json={
+                "event_type": "pull_request.closed",
+                "branch_name": "feature/payment-refund-123",
+                "pr_number": 123,
+                "title": "Merge refund API PR",
+                "merged": True,
+                "ci_status": "passing",
+            },
+        )
+        assert ev_merge.status_code == 200
+
+        intel_resp = await client.get(f"/api/v1/projects/{pid}/intelligence", headers=headers)
+        assert intel_resp.status_code == 200
+        intel = intel_resp.json()
+        pay_task = next(t for t in intel["tasks"] if t["id"] == tid)
+        assert pay_task["status"] == "ready_for_qa"
+        assert pay_task["assignee_name"] == rec["recommended_assignee"]
+        assert "commit count" in intel["metrics"]["metrics_policy"].lower()
+
+        # 5. Audience-aware update separating Facts vs AI Suggestions
+        exec_resp = await client.post(
+            f"/api/v1/projects/{pid}/status-update",
+            headers=headers,
+            json={"audience": "executive"},
+        )
+        assert exec_resp.status_code == 200
+        exec_data = exec_resp.json()
+        assert len(exec_data["verified_facts"]) >= 2
+        assert len(exec_data["ai_suggestions"]) >= 1
+
+        # 6. Tech doc generation + Code Assist (read-only + secret hygiene)
+        doc_resp = await client.post(
+            f"/api/v1/projects/{pid}/docs/generate",
+            headers=headers,
+            json={"doc_type": "api_docs", "focus_query": "projects"},
+        )
+        assert doc_resp.status_code == 200
+        assert doc_resp.json()["secrets_redacted"] is True
+        assert len(doc_resp.json()["citations"]) >= 1
+
+        assist_resp = await client.post(
+            f"/api/v1/projects/{pid}/code-assist",
+            headers=headers,
+            json={
+                "mode": "debug",
+                "prompt": "This checkout API sometimes returns a 500 error when the user refreshes during payment.",
+            },
+        )
+        assert assist_resp.status_code == 200
+        assert assist_resp.json()["read_only"] is True
+        assert "idempotency" in assist_resp.json()["analysis"].lower()
+        assert "409" in assist_resp.json()["analysis"]
+
+        # 7. Delivery Copilot Q&A + Chat fallback + Audit Log
+        ask_resp = await client.post(
+            f"/api/v1/projects/{pid}/ask",
+            headers=headers,
+            json={"question": "Who has capacity?"},
+        )
+        assert ask_resp.status_code == 200
+        assert "Rohan" in ask_resp.json()["answer"]
+
+        audit_resp = await client.get(f"/api/v1/projects/{pid}/audit", headers=headers)
+        assert audit_resp.status_code == 200
+        assert len(audit_resp.json()) >= 4
+
+        chat_copilot = await client.post(
+            "/api/v1/chat",
+            headers=headers,
+            json={"message": "Give me the sprint summary for this project"},
+        )
+        assert chat_copilot.status_code == 200
+        assert "verified facts" in chat_copilot.json()["reply"].lower()
+
+
+@pytest.mark.asyncio
+async def test_smart_automation_supervised_browser_security_and_approvals():
+    from app.modules.automation.policy import validate_destination_url
+
+    # 1. SSRF, loopback, private IP, cloud metadata & blocked scheme denial checks
+    for bad_url in (
+        "file:///etc/passwd",
+        "javascript:alert(1)",
+        "http://127.0.0.1:8000/admin",
+        "https://localhost/secret",
+        "https://169.254.169.254/latest/meta-data/",
+        "https://10.0.0.5/internal",
+        "https://192.168.1.1/",
+    ):
+        ok, _, _ = validate_destination_url(bad_url, allowed_domains=["supplier-a.example"])
+        assert ok is False
+
+    # Unapproved domain blocked even over valid HTTPS
+    ok_unapproved, _, _ = validate_destination_url(
+        "https://evil-unapproved.example/login", allowed_domains=["supplier-a.example"]
+    )
+    assert ok_unapproved is False
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        reg = await client.post(
+            "/api/v1/auth/register",
+            json={
+                "email": "auto_supervisor@mira.ai",
+                "password": "Password123!",
+                "full_name": "Rahul Sharma",
+            },
+        )
+        assert reg.status_code == 201
+        headers = {"Authorization": f"Bearer {reg.json()['access_token']}"}
+
+        # 2. Grant domain permission allowlist & confirm R4 prohibited operation denial
+        perm_resp = await client.put(
+            "/api/v1/automation/permissions/domains",
+            headers=headers,
+            json={"domain": "supplier-a.example", "permission_level": "supervised"},
+        )
+        assert perm_resp.status_code == 200
+
+        bad_task = await client.post(
+            "/api/v1/automation/tasks",
+            headers=headers,
+            json={
+                "title": "Bypass MFA and pay invoice",
+                "instruction": "Enter password and bypass captcha and pay vendor",
+                "mode": "supervised",
+                "domains": ["supplier-a.example"],
+            },
+        )
+        assert bad_task.status_code == 201
+        bad_plan = await client.post(
+            f"/api/v1/automation/tasks/{bad_task.json()['id']}/plan", headers=headers
+        )
+        assert bad_plan.status_code == 200
+        assert bad_plan.json()["policy_result"] == "deny"
+
+        # Trying to start a policy-denied run fails closed (400)
+        bad_run = await client.post(
+            f"/api/v1/automation/tasks/{bad_task.json()['id']}/runs",
+            headers=headers,
+            json={},
+        )
+        assert bad_run.status_code == 400
+
+        # 3. Supervised Supplier Quote Collection: runs R0/R1, pauses at R2 before submit
+        good_task = await client.post(
+            "/api/v1/automation/tasks",
+            headers=headers,
+            json={
+                "title": "Collect supplier laptop stand quote",
+                "instruction": "Extract product quote and prepare quote form and submit",
+                "mode": "supervised",
+                "domains": ["supplier-a.example"],
+                "output_schema": "supplier_quote_v1",
+            },
+        )
+        assert good_task.status_code == 201
+        tid = good_task.json()["id"]
+
+        plan_resp = await client.post(f"/api/v1/automation/tasks/{tid}/plan", headers=headers)
+        assert plan_resp.status_code == 200
+        assert plan_resp.json()["policy_result"] == "allow"
+        assert "external_form_submit" in plan_resp.json()["plan"]["approval_points"]
+
+        run_resp = await client.post(
+            f"/api/v1/automation/tasks/{tid}/runs",
+            headers=headers,
+            json={"idempotency_key": "supplier-quote-test-1"},
+        )
+        assert run_resp.status_code == 200
+        run = run_resp.json()
+        assert run["status"] == "awaiting_approval"
+        assert len(run["extracted_data"]) == 1
+        assert len(run["artifacts"]) == 1
+        appr = run["approvals"][0]
+        assert appr["decision"] == "pending"
+        assert appr["action_fingerprint"].startswith("sha256:")
+        # Email field must be masked in approval preview
+        email_field = next(f for f in appr["fields"] if f["label"] == "Email")
+        assert "***@" in email_field["value"]
+
+        # 4. Tampered fingerprint must be rejected (400)
+        tamper_resp = await client.post(
+            f"/api/v1/automation/approvals/{appr['approval_id']}/decision",
+            headers=headers,
+            json={
+                "decision": "approve",
+                "action_fingerprint": "sha256:tampered",
+            },
+        )
+        assert tamper_resp.status_code == 400
+
+        # 5. Exact SHA-256 fingerprint approval executes and consumes approval (single-use)
+        approve_resp = await client.post(
+            f"/api/v1/automation/approvals/{appr['approval_id']}/decision",
+            headers=headers,
+            json={
+                "decision": "approve",
+                "action_fingerprint": appr["action_fingerprint"],
+                "comment": "Verified supplier quote fields",
+            },
+        )
+        assert approve_resp.status_code == 200
+        done_run = approve_resp.json()
+        assert done_run["status"] == "succeeded"
+        assert done_run["approvals"][0]["decision"] == "consumed"
+
+        # Reusing consumed approval must fail (400)
+        replay_resp = await client.post(
+            f"/api/v1/automation/approvals/{appr['approval_id']}/decision",
+            headers=headers,
+            json={
+                "decision": "approve",
+                "action_fingerprint": appr["action_fingerprint"],
+            },
+        )
+        assert replay_resp.status_code == 400
+
+        # 6. Templates & Redacted Security Audit Trail
+        tpl_resp = await client.get("/api/v1/automation/templates", headers=headers)
+        assert tpl_resp.status_code == 200
+        assert any(t["name"] == "supplier_price_monitor" for t in tpl_resp.json())
+
+        audit_resp = await client.get("/api/v1/automation/audit", headers=headers)
+        assert audit_resp.status_code == 200
+        assert len(audit_resp.json()) >= 4
+        assert all(ev["redaction_applied"] is True for ev in audit_resp.json())
+
+        # 7. NL browser / YouTube command routing ("check the new video of ansh lamba in youtube")
+        from app.modules.automation.policy import classify_action_risk
+        from app.modules.automation.service import _resolve_browse_url, browser_manager
+        from app.orchestrator.orchestrator import MiraOrchestrator
+
+        assert classify_action_risk("browse_and_fetch") == ("R0", "allow", False)
+        yt_url, yt_site, yt_is_search = _resolve_browse_url("youtube", "ansh lamba", None)
+        assert yt_site == "youtube" and yt_is_search is True and "youtube.com/results?search_query=ansh+lamba" in yt_url
+
+        # Universal arbitrary websites (non-hardcoded domains/brands) + internal-noun guard
+        arb_url, arb_site, arb_is_search = _resolve_browse_url("coursera", "aws", None)
+        assert arb_site == "coursera" and arb_url == "https://www.coursera.com" and arb_is_search is False
+        hf_url, hf_site, _ = _resolve_browse_url("huggingface.co", "whisper", None)
+        assert hf_site == "huggingface.co" and hf_url == "https://huggingface.co"
+
+        flip = MiraOrchestrator._parse_browser_command("open flipkart and search iPhone 16")
+        assert flip is not None and flip["site"] == "flipkart" and flip["query"] == "iPhone 16"
+        coursera = MiraOrchestrator._parse_browser_command("open coursera and find aws courses")
+        assert coursera is not None and coursera["site"] == "coursera" and "aws courses" in coursera["query"]
+        hf = MiraOrchestrator._parse_browser_command("check whisper models on huggingface.co")
+        assert hf is not None and hf["site"] == "huggingface.co" and "whisper models" in hf["query"]
+        assert MiraOrchestrator._parse_browser_command("Check my pending tasks") is None
+        assert MiraOrchestrator._parse_browser_command("Check source code why reminder failed") is None
+
+        parsed = MiraOrchestrator._parse_browser_command(
+            "can u check the new video of ansh lamba in youtube"
+        )
+        assert parsed is not None
+        assert parsed["action"] == "browse_and_fetch"
+        assert parsed["site"] == "youtube"
+        assert parsed["query"] == "ansh lamba"
+        assert parsed["sort_latest"] is True
+        assert parsed["new_tab"] is True
+
+        orig_exec = browser_manager.execute
+
+        async def _fake_exec(action_name: str, target_url_arg: str | None, params_arg: dict):
+            assert action_name == "browse_and_fetch"
+            assert params_arg.get("site") == "youtube"
+            assert params_arg.get("query") == "ansh lamba"
+            assert params_arg.get("new_tab") is True
+            return "Opened in ego_lite new tab (https://www.youtube.com/@AnshLamba/videos). Recent videos: 1) Databricks Lakehouse Deep Dive (2 hours ago)"
+
+        browser_manager.execute = _fake_exec  # type: ignore[method-assign]
+        try:
+            chat_yt = await client.post(
+                "/api/v1/chat",
+                headers=headers,
+                json={"message": "can u check the new video of ansh lamba in youtube"},
+            )
+            assert chat_yt.status_code == 200
+            body = chat_yt.json()
+            assert body["tool_calls"][0]["name"] == "browser_control"
+            assert "Databricks Lakehouse Deep Dive" in body["reply"]
+        finally:
+            browser_manager.execute = orig_exec  # type: ignore[method-assign]
+
+
+@pytest.mark.asyncio
+async def test_scheduling_reminder_spec_rrule_snooze_suppress_followups_and_approvals():
+    from datetime import UTC, datetime
+
+    from app.modules.reminders.copilot import add_business_days, expand_rrule_next_utc
+
+    # Unit checks: RFC 5545 RRULE local-wall-clock preservation + business-day holiday skip
+    mon_utc = datetime(2026, 12, 7, 13, 30, tzinfo=UTC)  # 19:00 IST Monday
+    wed_utc = expand_rrule_next_utc(
+        mon_utc, rrule="FREQ=WEEKLY;BYDAY=MO,WE,FR", tz_iana="Asia/Kolkata"
+    )
+    assert wed_utc.weekday() == 2  # Wednesday
+    # Friday 2026-12-11 + 2 business days with Monday holiday -> skips Sat/Sun and Mon 2026-12-14 -> Wed 2026-12-16
+    fri_utc = datetime(2026, 12, 11, 5, 0, tzinfo=UTC)
+    biz_due = add_business_days(
+        fri_utc, 2, weekends_available=False, holidays=["2026-12-14"], tz_iana="Asia/Kolkata"
+    )
+    assert biz_due.date().isoformat() == "2026-12-16"
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        reg = await client.post(
+            "/api/v1/auth/register",
+            json={
+                "email": "sched_spec@mira.ai",
+                "password": "Password123!",
+                "full_name": "Schedule User",
+            },
+        )
+        assert reg.status_code == 201
+        headers = {"Authorization": f"Bearer {reg.json()['access_token']}"}
+
+        # 1. NL Interpret without side effects
+        interp = await client.post(
+            "/api/v1/assistant/interpret",
+            headers=headers,
+            json={
+                "message": "Remind me to practice DSA every Monday, Wednesday and Friday at 7 PM",
+                "timezone": "Asia/Kolkata",
+            },
+        )
+        assert interp.status_code == 200
+        idata = interp.json()
+        assert idata["intent"] == "create_recurring_reminder"
+        assert idata["action"]["rrule"] == "FREQ=WEEKLY;BYDAY=MO,WE,FR"
+        assert idata["action"]["timezone"] == "Asia/Kolkata"
+
+        # 2. Task-linked reminder auto-suppressed when linked task is completed before dispatch
+        t_resp = await client.post(
+            "/api/v1/tasks",
+            headers=headers,
+            json={"title": "Send Q4 Deck", "priority": "high", "scope": "WORK"},
+        )
+        assert t_resp.status_code == 201
+        tid = t_resp.json()["id"]
+
+        r_sup = await client.post(
+            "/api/v1/reminders",
+            headers=headers,
+            json={
+                "title": "Follow up on Q4 Deck",
+                "in_minutes": 0,
+                "related_task_id": tid,
+                "priority": "high",
+            },
+        )
+        assert r_sup.status_code == 201
+        await client.post(f"/api/v1/tasks/{tid}/complete", headers=headers)
+
+        due_check = await client.get("/api/v1/reminders/due", headers=headers)
+        assert due_check.status_code == 200
+        assert not any(r["id"] == r_sup.json()["id"] for r in due_check.json())
+
+        all_rems = await client.get("/api/v1/reminders", headers=headers)
+        sup_row = next(r for r in all_rems.json() if r["id"] == r_sup.json()["id"])
+        assert sup_row["status"] == "suppressed"
+
+        # 3. Immediate due reminder -> idempotent deliveries + snooze
+        r_due = await client.post(
+            "/api/v1/reminders",
+            headers=headers,
+            json={"title": "Architecture Review", "in_minutes": 0, "escalation_enabled": True},
+        )
+        assert r_due.status_code == 201
+        rid = r_due.json()["id"]
+
+        await client.get("/api/v1/reminders/due", headers=headers)
+        await client.get("/api/v1/reminders/due", headers=headers)
+        met1 = await client.get("/api/v1/scheduling/metrics", headers=headers)
+        assert met1.json()["metrics"]["deliveries_logged"] == 2  # IN_APP + PUSH, no duplicates
+
+        snoozed = await client.post(
+            f"/api/v1/reminders/{rid}/snooze",
+            headers=headers,
+            json={"snooze_minutes": 30},
+        )
+        assert snoozed.status_code == 200
+        assert snoozed.json()["status"] == "scheduled"
+
+        # 4. Follow-up OOO auto-reply detection -> draft approval -> hash verification
+        fu = await client.post(
+            "/api/v1/followups",
+            headers=headers,
+            json={
+                "title": "Client Demo Confirm",
+                "recipient": "client@example.com",
+                "wait_business_days": 2,
+            },
+        )
+        assert fu.status_code == 201
+        fuid = fu.json()["id"]
+
+        ooo_eval = await client.post(
+            f"/api/v1/followups/{fuid}/evaluate",
+            headers=headers,
+            json={"incoming_reply_text": "Automatic reply: I am Out of Office until Friday."},
+        )
+        assert ooo_eval.status_code == 200
+        assert ooo_eval.json()["auto_reply_detected"] is True
+        assert ooo_eval.json()["status"] == "waiting"
+
+        elapsed_eval = await client.post(
+            f"/api/v1/followups/{fuid}/evaluate",
+            headers=headers,
+            json={"force_deadline_elapsed": True},
+        )
+        assert elapsed_eval.status_code == 200
+        assert elapsed_eval.json()["status"] == "approval_pending"
+        fu_hash = elapsed_eval.json()["action_hash"]
+
+        bad_app = await client.post(
+            f"/api/v1/scheduling/approvals/followup/{fuid}/decide",
+            headers=headers,
+            json={"approved": True, "action_hash": "sha256:badhash0000"},
+        )
+        assert bad_app.status_code == 400
+
+        good_app = await client.post(
+            f"/api/v1/scheduling/approvals/followup/{fuid}/decide",
+            headers=headers,
+            json={"approved": True, "action_hash": fu_hash},
+        )
+        assert good_app.status_code == 200
+        assert good_app.json()["status"] == "sent"
+
+        # 5. Availability slot finder + overlapping Event Proposal detection
+        avail = await client.post(
+            "/api/v1/calendar/availability",
+            headers=headers,
+            json={"duration_minutes": 30},
+        )
+        assert avail.status_code == 200
+        slots = avail.json()["slots"]
+        assert len(slots) >= 1
+
+        p1 = await client.post(
+            "/api/v1/calendar/events/proposals",
+            headers=headers,
+            json={
+                "title": "Design Sync 1",
+                "starts_at": slots[0]["start_utc"],
+                "ends_at": slots[0]["end_utc"],
+            },
+        )
+        assert p1.status_code == 201
+        assert p1.json()["conflict_detected"] is False
+
+        p2 = await client.post(
+            "/api/v1/calendar/events/proposals",
+            headers=headers,
+            json={
+                "title": "Design Sync Overlap",
+                "starts_at": slots[0]["start_utc"],
+                "ends_at": slots[0]["end_utc"],
+            },
+        )
+        assert p2.status_code == 201
+        assert p2.json()["conflict_detected"] is True
+
+        # 6. Global pause check
+        pause = await client.post("/api/v1/scheduling/pause", params={"paused": "true"}, headers=headers)
+        assert pause.status_code == 200
+        assert pause.json()["global_paused"] is True
+
+
+@pytest.mark.asyncio
+async def test_ai_insights_evidence_blockers_claims_and_docx_report():
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        reg = await client.post(
+            "/api/v1/auth/register",
+            json={
+                "email": "insights_v1@mira.ai",
+                "password": "Password123!",
+                "full_name": "Insights Lead",
+            },
+        )
+        assert reg.status_code == 201
+        headers = {"Authorization": f"Bearer {reg.json()['access_token']}"}
+
+        # 1. Manual/voice capture with blocker -> unverified activity + unknown owner blocker candidate
+        cap = await client.post(
+            "/api/v1/work-activities",
+            headers=headers,
+            json={
+                "summary": "Fixed refresh joins in Calfrac report; blocked waiting for David review",
+                "outcome": "Local refresh succeeded",
+                "capture_method": "voice",
+            },
+        )
+        assert cap.status_code == 201
+        cdata = cap.json()
+        aid = cdata["activity"]["id"]
+        assert cdata["activity"]["verification_status"] == "unverified"
+        assert cdata["blocker_created_id"] is not None
+
+        # Confirm activity & clarify blocker owner
+        conf = await client.patch(
+            f"/api/v1/work-activities/{aid}",
+            headers=headers,
+            json={"verification_status": "confirmed", "project_ref": "MIQ"},
+        )
+        assert conf.status_code == 200
+        assert conf.json()["verification_status"] == "confirmed"
+
+        blks = await client.get("/api/v1/blockers", headers=headers)
+        assert blks.status_code == 200
+        bid = blks.json()[0]["id"]
+        assert blks.json()[0]["owner"] == "unknown"
+
+        bpatch = await client.patch(
+            f"/api/v1/blockers/{bid}",
+            headers=headers,
+            json={"owner": "David", "eta": "2026-12-09"},
+        )
+        assert bpatch.status_code == 200
+        assert bpatch.json()["owner"] == "David"
+
+        # 2. Ranked Proactive Insights & feedback
+        rnk = await client.get("/api/v1/insights/ranked", headers=headers)
+        assert rnk.status_code == 200
+        assert len(rnk.json()) >= 1
+        iid = rnk.json()[0]["id"]
+        assert rnk.json()[0]["priority_score"] > 0
+
+        fb = await client.post(
+            f"/api/v1/insights/{iid}/feedback",
+            headers=headers,
+            json={"action": "accept"},
+        )
+        assert fb.status_code == 200
+        assert fb.json()["status"] == "accepted"
+
+        # 3. Achievement Claim Groundedness Guardrail (rejects unverified 50% claim without baseline)
+        bad_claim = await client.post(
+            "/api/v1/claims",
+            headers=headers,
+            json={
+                "title": "Faster Calfrac refresh",
+                "claim_text": "Reduced report refresh time by 50%",
+                "evidence_ids": [aid],
+            },
+        )
+        assert bad_claim.status_code == 201
+        cid = bad_claim.json()["id"]
+        assert bad_claim.json()["verification_status"] == "disputed"
+
+        cannot_confirm = await client.patch(
+            f"/api/v1/claims/{cid}",
+            headers=headers,
+            json={"verification_status": "confirmed"},
+        )
+        assert cannot_confirm.status_code == 400
+
+        # Attach measured baseline + observed metric -> confirmation succeeds
+        good_confirm = await client.patch(
+            f"/api/v1/claims/{cid}",
+            headers=headers,
+            json={
+                "verification_status": "confirmed",
+                "impact_metric": {"baseline": "240s", "observed": "120s"},
+            },
+        )
+        assert good_confirm.status_code == 200
+        assert good_confirm.json()["verification_status"] == "confirmed"
+
+        # 4. Weekly + Quarterly Appraisal Report Generation, Confirmation & DOCX Export
+        wrep = await client.post(
+            "/api/v1/reports/weekly/generate",
+            headers=headers,
+            json={"timezone": "Asia/Kolkata"},
+        )
+        assert wrep.status_code == 201
+        rid = wrep.json()["id"]
+        assert wrep.json()["status"] == "draft"
+
+        arep = await client.post(
+            "/api/v1/reports/appraisal/generate",
+            headers=headers,
+            json={"report_type": "quarterly", "timezone": "Asia/Kolkata"},
+        )
+        assert arep.status_code == 201
+        assert "Faster Calfrac refresh" in arep.json()["sections_json"]
+
+        rconf = await client.post(f"/api/v1/reports/{rid}/confirm", headers=headers)
+        assert rconf.status_code == 200
+        assert rconf.json()["status"] == "confirmed"
+
+        docx_resp = await client.get(f"/api/v1/reports/{rid}/export-docx", headers=headers)
+        assert docx_resp.status_code == 200
+        assert docx_resp.content[:2] == b"PK"  # valid DOCX zip archive
+
+
+@pytest.mark.asyncio
+async def test_desktop_perception_safety_approvals_emergency_stop_and_extension_bridge():
+    from app.modules.desktop.adapter import LinuxDesktopAdapter, MacOSDesktopAdapter
+    from app.modules.desktop.safety import classify_desktop_operation
+
+    # 1. Cross-platform adapters report honest capabilities rather than faking support
+    assert MacOSDesktopAdapter().capabilities()["native_actions"] is False
+    assert (await LinuxDesktopAdapter().get_active_window())["error_code"] == "unsupported"
+
+    # 2. Protected app/title safety rules block password managers & credential dialogs deterministically
+    dec_blk, _ = classify_desktop_operation(
+        action="capture_screen", window_title="Bitwarden Password Vault", process_name="bitwarden.exe"
+    )
+    assert dec_blk == "block"
+    dec_ask, _ = classify_desktop_operation(
+        action="click", window_title="MIRA Notes", process_name="notepad.exe"
+    )
+    assert dec_ask == "ask"
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        reg = await client.post(
+            "/api/v1/auth/register",
+            json={
+                "email": "desktop_agent@mira.ai",
+                "password": "Password123!",
+                "full_name": "Desktop Guard User",
+            },
+        )
+        assert reg.status_code == 201
+        headers = {"Authorization": f"Bearer {reg.json()['access_token']}"}
+
+        # 3. Capabilities + Piper TTS check
+        caps = await client.get("/api/v1/desktop/capabilities", headers=headers)
+        assert caps.status_code == 200
+        assert "platform_matrix" in caps.json()
+
+        vhealth = await client.get("/api/v1/voice/health")
+        assert vhealth.status_code == 200
+        assert "piper_tts" in vhealth.json()["tts"]
+
+        # 4. Read-only perception & hands-off app block enforcement
+        wins = await client.get("/api/v1/desktop/windows", headers=headers)
+        assert wins.status_code == 200 and isinstance(wins.json(), list)
+
+        blk_cap = await client.post(
+            "/api/v1/desktop/capture",
+            headers=headers,
+            json={"window_title": "1Password Vault"},
+        )
+        assert blk_cap.status_code == 200
+        assert blk_cap.json()["error_code"] == "blocked_sensitive_app"
+
+        blk_act = await client.post(
+            "/api/v1/desktop/actions",
+            headers=headers,
+            json={
+                "action": "click",
+                "window_title": "Windows Security Credential Manager",
+                "process_name": "consent.exe",
+                "target_name": "Yes",
+            },
+        )
+        assert blk_act.status_code == 403
+
+        # 5. Propose -> SHA-256 fingerprint validation -> Reject & Stale-Target verification
+        prop = await client.post(
+            "/api/v1/desktop/actions",
+            headers=headers,
+            json={
+                "action": "invoke",
+                "window_title": "Nonexistent Demo Window",
+                "process_name": "demo.exe",
+                "target_name": "Save",
+                "target_role": "button",
+                "bounds": [100, 100, 80, 32],
+            },
+        )
+        assert prop.status_code == 201
+        ap_id = prop.json()["id"]
+        fp = prop.json()["action_fingerprint"]
+        assert fp.startswith("sha256:")
+
+        tampered = await client.post(
+            f"/api/v1/desktop/approvals/{ap_id}/decide",
+            headers=headers,
+            json={"approved": True, "action_fingerprint": "sha256:tamperedfingerprint"},
+        )
+        assert tampered.status_code == 400
+
+        executed_stale = await client.post(
+            f"/api/v1/desktop/approvals/{ap_id}/decide",
+            headers=headers,
+            json={"approved": True, "action_fingerprint": fp},
+        )
+        assert executed_stale.status_code == 200
+        assert executed_stale.json()["status"] == "failed"
+        assert executed_stale.json()["error_code"] == "stale_target"
+
+        # 6. Emergency stop cancels pending approvals & blocks new ones until resumed
+        prop2 = await client.post(
+            "/api/v1/desktop/actions",
+            headers=headers,
+            json={"action": "focus", "window_title": "MIRA Editor", "target_name": "Main"},
+        )
+        assert prop2.status_code == 201
+
+        stop_r = await client.post("/api/v1/desktop/emergency-stop", headers=headers)
+        assert stop_r.status_code == 200 and stop_r.json()["emergency_stopped"] is True
+
+        blocked_during_stop = await client.post(
+            "/api/v1/desktop/actions",
+            headers=headers,
+            json={"action": "click", "window_title": "MIRA Editor", "target_name": "Save"},
+        )
+        assert blocked_during_stop.status_code == 403
+
+        res_r = await client.post("/api/v1/desktop/resume", headers=headers)
+        assert res_r.status_code == 200 and res_r.json()["emergency_stopped"] is False
+
+        # 7. ego lite extension active-tab bridge & secret scrubbing
+        ext_post = await client.post(
+            "/api/v1/automation/extension/active-tab",
+            headers=headers,
+            json={
+                "browser_name": "ego_lite",
+                "tab_url": "https://github.com/pgvector/pgvector",
+                "title": "pgvector repo token=sk-secret999",
+                "selected_text": "HNSW index support",
+                "controls": [{"role": "button", "name": "Star"}],
+            },
+        )
+        assert ext_post.status_code == 201
+        assert "[REDACTED]" in ext_post.json()["title"]
+
+        ext_chat = await client.post(
+            "/api/v1/chat",
+            headers=headers,
+            json={"message": "Check my active browser tab"},
+        )
+        assert ext_chat.status_code == 200
+        assert "pgvector" in ext_chat.json()["reply"]
+
+        aud = await client.get("/api/v1/desktop/audit", headers=headers)
+        assert aud.status_code == 200 and len(aud.json()) >= 4
+
+
+def test_system_companion_self_check():
+    import json
+    import subprocess
+    import sys
+
+    chk = subprocess.run(
+        [sys.executable, "-m", "system_agent.companion", "--check-self"],
+        cwd=str(Path(__file__).resolve().parents[1]),
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    chk_json = json.loads(chk.stdout.strip())
+    assert chk_json["ok"] is True
+    assert chk_json["hotkeys"]["summon"] == "Alt+Shift+M"
+    assert chk_json["hotkeys"]["emergency_stop"] == "Alt+Shift+S"
+
+
+@pytest.mark.asyncio
+async def test_system_wide_companion_multi_tab_ocr_window_switch_and_safe_apps(monkeypatch: pytest.MonkeyPatch):
+    from app.modules.desktop import service as desktop_svc
+
+    # Mock OS-level side effects so pytest does not steal focus or launch GUI windows
+    class _FakeAdapter:
+        async def capture_and_ocr(self, window_title: str | None = None) -> dict:
+            return {
+                "ok": True,
+                "window": {"title": window_title or "YouTube - Ansh Lamba", "process_name": "ego.exe"},
+                "width": 1280,
+                "height": 720,
+                "text": "Ansh Lamba Latest Databricks Video\nSubscribe 120K",
+                "lines": [{"text": "Ansh Lamba Latest Databricks Video", "bounds": [10, 20, 300, 30], "source": "ocr"}],
+                "source": "ocr",
+            }
+
+        async def switch_window(self, window_title: str) -> dict:
+            return {
+                "ok": True,
+                "window": {"hwnd": 4242, "title": window_title, "process_name": "ego.exe"},
+                "message": f"Switched focus to '{window_title}'.",
+            }
+
+        async def open_app(self, app_name: str) -> dict:
+            return {"ok": True, "error_code": "", "app_name": app_name, "message": f"Launched {app_name}."}
+
+    monkeypatch.setattr(desktop_svc, "get_desktop_adapter", lambda: _FakeAdapter())
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        reg = await client.post(
+            "/api/v1/auth/register",
+            json={
+                "email": "syswide_v1@mira.ai",
+                "password": "Password123!",
+                "full_name": "System Wide User",
+            },
+        )
+        assert reg.status_code == 201
+        headers = {"Authorization": f"Bearer {reg.json()['access_token']}"}
+
+        # 1. Multi-tab extension sync: filters incognito, chrome:// / ego://, and scrubs secrets
+        sync_resp = await client.post(
+            "/api/v1/automation/extension/tabs-sync",
+            headers=headers,
+            json={
+                "browser_name": "ego_lite",
+                "active_tab_url": "https://www.youtube.com/watch?v=123",
+                "active_title": "Ansh Lamba - YouTube",
+                "tabs": [
+                    {"tab_id": 1, "window_id": 10, "url": "chrome://extensions", "title": "Extensions", "active": False},
+                    {"tab_id": 2, "window_id": 10, "url": "https://secret.site", "title": "Private", "incognito": True},
+                    {"tab_id": 3, "window_id": 10, "url": "https://www.youtube.com/watch?v=123", "title": "Ansh Lamba - YouTube", "active": True},
+                    {"tab_id": 4, "window_id": 10, "url": "https://github.com/org/repo?token=ghp_abc123456", "title": "GitHub Repo", "active": False},
+                ],
+            },
+        )
+        assert sync_resp.status_code == 201
+
+        tabs_list = await client.get("/api/v1/automation/extension/tabs", headers=headers)
+        assert tabs_list.status_code == 200
+        urls = [t["url"] for t in tabs_list.json()["tabs"]]
+        assert len(urls) == 2
+        assert not any("chrome://" in u or "secret.site" in u for u in urls)
+        assert any("[REDACTED]" in u for u in urls)
+
+        # 2. Extension command queue lifecycle (enqueue -> poll next -> complete)
+        cmd_enq = await client.post(
+            "/api/v1/automation/extension/commands",
+            headers=headers,
+            json={"command_type": "switch_tab", "payload": {"query": "GitHub"}},
+        )
+        assert cmd_enq.status_code == 201
+        cid = cmd_enq.json()["id"]
+
+        polled = await client.get("/api/v1/automation/extension/commands/next", headers=headers)
+        assert polled.status_code == 200
+        assert polled.json()["id"] == cid
+        assert polled.json()["status"] == "in_progress"
+
+        done = await client.post(
+            f"/api/v1/automation/extension/commands/{cid}/complete",
+            headers=headers,
+            json={"ok": True, "result": {"tab_id": 4}},
+        )
+        assert done.status_code == 200
+        assert done.json()["status"] == "completed"
+
+        # 3. Chat NL routing for multi-tab awareness, tab switching, OCR screen read, window switch, and safe app launch
+        c_tabs = await client.post("/api/v1/chat", headers=headers, json={"message": "What tabs are open?"})
+        assert c_tabs.status_code == 200
+        assert "Ansh Lamba - YouTube" in c_tabs.json()["reply"]
+
+        c_sw_tab = await client.post("/api/v1/chat", headers=headers, json={"message": "Switch to tab GitHub"})
+        assert c_sw_tab.status_code == 200
+        assert "GitHub Repo" in c_sw_tab.json()["reply"]
+
+        c_ocr = await client.post("/api/v1/chat", headers=headers, json={"message": "What is on my screen?"})
+        assert c_ocr.status_code == 200
+        assert "Ansh Lamba Latest Databricks Video" in c_ocr.json()["reply"]
+
+        c_sw_win = await client.post("/api/v1/chat", headers=headers, json={"message": "Switch to ego lite"})
+        assert c_sw_win.status_code == 200
+        assert "Switched focus" in c_sw_win.json()["reply"]
+
+        c_open = await client.post("/api/v1/chat", headers=headers, json={"message": "Open notepad"})
+        assert c_open.status_code == 200
+        assert "Launched" in c_open.json()["reply"]
+
+        # 4. Open-app safety gates: blocked shell vs ask approval for unrecognized app vs protected window switch
+        blk_shell = await client.post("/api/v1/desktop/open-app", headers=headers, json={"app_name": "powershell"})
+        assert blk_shell.status_code == 200
+        assert blk_shell.json()["policy_decision"] == "block"
+
+        ask_custom = await client.post("/api/v1/desktop/open-app", headers=headers, json={"app_name": "CustomTool.exe"})
+        assert ask_custom.status_code == 200
+        assert ask_custom.json()["policy_decision"] == "ask"
+        assert ask_custom.json()["approval"]["action"] == "open_app"
+
+        blk_sw = await client.post("/api/v1/desktop/switch-window", headers=headers, json={"window_title": "1Password Vault"})
+        assert blk_sw.status_code == 200
+        assert blk_sw.json()["error_code"] == "blocked_sensitive_app"
+
+        ocr_ep = await client.post("/api/v1/desktop/ocr", headers=headers, json={})
+        assert ocr_ep.status_code == 200
+        assert ocr_ep.json()["source"] == "ocr"
+
+        from app.modules.automation.service import _ensure_persistent_ego_profile
+
+        prof_dir = _ensure_persistent_ego_profile()
+        assert (prof_dir / "First Run").exists()
+        assert (prof_dir / "ego_config.json").exists()
+        assert (prof_dir / "Default" / "Preferences").exists()
+
+        from app.orchestrator.orchestrator import MiraOrchestrator
+
+        parsed_tab = MiraOrchestrator._parse_browser_command("can u open tab search on databricks champion")
+        assert parsed_tab is not None
+        assert parsed_tab["site"] == "google"
+        assert parsed_tab["query"] == "databricks champion"
+        assert parsed_tab["new_tab"] is True
